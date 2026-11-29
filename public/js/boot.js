@@ -97,6 +97,10 @@ FFOffline.init({
   onDropped: (op, e) => toast("Une modification hors ligne a été refusée : " + e.message),
 });
 $("#syncstatus").onclick = () => FFOffline.flush();
+document.addEventListener("visibilitychange", refreshWodsOnResume);
+window.addEventListener("pageshow", event => {
+  if (event.persisted) refreshWodsOnResume();
+});
 (async () => {
   // Lien « mot de passe oublié » : ?reset=<jeton> ouvre directement le formulaire de nouveau mot de passe.
   const params = new URLSearchParams(location.search),

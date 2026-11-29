@@ -27,10 +27,7 @@ async function load() {
     pendingTags = tg.tags || [];
     activities = a.activities;
     movementCatalog = mc.movements;
-    programs = p.programs;
-    wodsByProgram = p.wods;
-    movementsByProgram = p.movements;
-    weeklyWodPrograms = p.weeklyWodPrograms || [];
+    applyProgramData(p);
     loadedSessionWeek = from;
     sessions = w.sessions;
     movementChecks = w.checks;
@@ -59,11 +56,36 @@ async function load() {
     toast(e.message);
   }
 }
+function applyProgramData(p) {
+  programs = p.programs;
+  wodsByProgram = p.wods;
+  movementsByProgram = p.movements;
+  weeklyWodPrograms = p.weeklyWodPrograms || [];
+}
+let refreshingWods = false;
+async function refreshWodsOnResume() {
+  if (document.hidden || !user || !loadedSessionWeek || refreshingWods) return;
+  const owner = user.id;
+  refreshingWods = true;
+  try {
+    const data = await api("/program-data");
+    if (user?.id !== owner) return;
+    applyProgramData(data);
+    renderPrograms();
+    renderWeek();
+    await loadSessions();
+  } catch {
+    // La copie déjà affichée reste consultable si le réseau ou la session n’est plus disponible.
+  } finally {
+    refreshingWods = false;
+  }
+}
 async function loadSessions() {
-  const from = selectedWeekStart || mondayOf(today()),
+  const owner = user?.id,
+    from = selectedWeekStart || mondayOf(today()),
     to = addDays(from, 6),
     [w, tg] = await Promise.all([api("/week-data?from=" + from + "&to=" + to), api("/session-tags")]);
-  if (selectedWeekStart && selectedWeekStart !== from) return;
+  if (user?.id !== owner || (selectedWeekStart || mondayOf(today())) !== from) return;
   loadedSessionWeek = from;
   sessions = w.sessions;
   sessionTags = w.tags || [];

@@ -157,3 +157,7 @@ Un écran installé dans la salle fait défiler des informations sur la box : WO
 
 - [x] Modifier un programme privé, ses modèles, et ses mouvements à travailler
   avec aperçu et confirmation, en conservant les séances réalisées.
+
+### 21. WOD enregistrés depuis ChatGPT
+
+- [x] Actualiser les WOD au retour au premier plan (29 novembre 2026).
