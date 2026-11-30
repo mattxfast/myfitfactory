@@ -15,6 +15,14 @@ const sessionResultModules = Promise.all([
   .catch(() => {});
 
 function initializeSessionResults(session) {
+  const simple = simpleInterface();
+  $("#sessionresultsection").hidden = simple;
+  sessionResultFold.open = false;
+  sessionResultEditor.replaceChildren();
+  if (simple) {
+    sessionResultState = null;
+    return;
+  }
   const saved = session?.detailed_result;
   sessionResultState = {
     session,
@@ -32,8 +40,6 @@ function initializeSessionResults(session) {
     baseline: null,
     hydrated: false,
   };
-  sessionResultFold.open = false;
-  sessionResultEditor.replaceChildren();
   updateSessionResultCount();
 }
 
@@ -497,7 +503,7 @@ function formatSessionResultMeasure(m) {
 }
 function renderSavedSessionResults(session) {
   const result = session.detailed_result;
-  if (!result || !resultData) return "";
+  if (simpleInterface() || !result || !resultData) return "";
   const {
       RESULT_TYPES,
       RESULT_FORMATS,
