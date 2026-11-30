@@ -321,13 +321,7 @@ function managerWodTitle(w) {
 // WOD de la box : navigation par semaine (WOD passés et à venir), ajout, modification, suppression.
 // Blocs d’un WOD de box (mêmes titres que le serveur) ; le texte complet les reprend avec leur titre, c’est lui que
 // voient les membres et qui pré-remplit « Réalisé / notes » de leur séance.
-const BOX_WOD_BLOCKS = [
-  ["warmup", "Échauffement"],
-  ["technique", "Travail technique"],
-  ["strength", "Force"],
-  ["metcon", "Metcon"],
-  ["finisher", "Finisher"],
-];
+const BOX_WOD_BLOCKS = Object.entries(WOD_BLOCK_LABELS);
 const boxWodContent = blocks =>
   BOX_WOD_BLOCKS.filter(([key]) => String(blocks[key] || "").trim())
     .map(([key, label]) => label + "\n" + String(blocks[key]).replace(/\s+$/, ""))

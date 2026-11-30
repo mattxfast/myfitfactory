@@ -1,9 +1,15 @@
 // Formats de saisie et calculs partagés par l’éditeur et le Worker.
+export const WOD_RESULT_TYPES = {
+  warmup: "Échauffement",
+  technique: "Travail technique - haltéro/gym",
+  strength: "Force - renfo - muscu",
+  metcon: "Metcon",
+  finisher: "Finisher",
+};
 export const RESULT_TYPES = {
-  strength: "Force",
+  ...WOD_RESULT_TYPES,
   weightlifting: "Haltérophilie",
   gymnastics: "Gymnastique",
-  metcon: "Metcon",
   engine: "Engine / Cardio",
   team: "Team",
   other: "Autre bloc",

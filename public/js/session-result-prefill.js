@@ -7,24 +7,23 @@ const normalize = text =>
     .replace(/\p{Mark}/gu, "")
     .toLowerCase();
 const blockTypes = {
+  echauffement: "warmup",
+  warmup: "warmup",
+  technique: "technique",
+  "travail technique": "technique",
+  "travail technique - haltero/gym": "technique",
+  halterophilie: "technique",
+  haltero: "technique",
+  weightlifting: "technique",
+  gymnastique: "technique",
+  gymnastics: "technique",
+  skill: "technique",
   force: "strength",
+  "force - renfo - muscu": "strength",
   strength: "strength",
-  halterophilie: "weightlifting",
-  haltero: "weightlifting",
-  weightlifting: "weightlifting",
-  gymnastique: "gymnastics",
-  gymnastics: "gymnastics",
   metcon: "metcon",
-  engine: "engine",
-  cardio: "engine",
-  team: "team",
-  echauffement: "other",
-  warmup: "other",
-  technique: "other",
-  "travail technique": "other",
-  skill: "other",
-  finisher: "other",
-  retour_au_calme: "other",
+  finisher: "finisher",
+  retour_au_calme: "finisher",
 };
 const number = value => Number(value.replace(",", "."));
 function textBlocks(content) {
@@ -49,9 +48,7 @@ function textBlocks(content) {
 function blockOptions(part) {
   const formatLine = normalize(part.format || String(part.text || "").split("\n")[0]),
     key = normalize(part.type),
-    title = normalize(part.label),
-    type =
-      blockTypes[title] === "weightlifting" ? "weightlifting" : Object.hasOwn(blockTypes, key) ? blockTypes[key] : null;
+    type = Object.hasOwn(blockTypes, key) ? blockTypes[key] : null;
   if (!type) return null;
   const amrap = /^amrap\b/.test(formatLine),
     emom = /^emom\b/.test(formatLine),
@@ -103,7 +100,7 @@ function makeMove(entry, reps, charge, block) {
       draft.per_round = Object.fromEntries(
         Object.entries(values).filter(([key]) => resultRoundFields(block.type, entry).includes(key))
       );
-  } else if (allowed.includes("load_kg") && ["strength", "weightlifting", "gymnastics"].includes(block.type)) {
+  } else if (Object.keys(values).length) {
     // Seul un schéma explicite N × répétitions crée plusieurs séries. Une charge ambiguë reste vide.
     const n = sequence ? Number(sequence[1]) : 1;
     if (n > 0 && n <= RESULT_LIMITS.setsPerMovement) draft.sets = Array.from({length: n}, () => ({...values}));
@@ -163,26 +160,22 @@ export function prefillSessionResult(source, catalog) {
     for (const entry of referenced) {
       if (!recognized.has(entry.id)) known.push({candidate: {reps: ""}, entry});
     }
-    const classifyLifts =
-      options.type === "strength" || ["technique", "travail technique", "skill"].includes(normalize(part.type));
-    const groups = new Map();
+    const movements = [];
     const scheme = normalize(part.format || String(part.text || "").split("\n")[0])
       .split("·")[0]
       .trim();
     for (const {candidate, entry} of known.slice(0, remaining)) {
-      const type = classifyLifts && entry.category === "lift" ? "weightlifting" : options.type;
       const reps = candidate.reps || (known.length === 1 && /^\d+\s*[x×]\s*\d+$/.test(scheme) ? scheme : "");
-      const move = makeMove(entry, reps, candidate.charge, {...options, type});
+      const move = makeMove(entry, reps, candidate.charge, options);
       move.sets = move.sets.slice(0, setsRemaining);
       setsRemaining -= move.sets.length;
       remaining--;
-      if (!groups.has(type)) groups.set(type, []);
-      groups.get(type).push(move);
+      movements.push(move);
     }
-    for (const [type, movements] of groups) {
-      if (blocks.length >= RESULT_LIMITS.blocks) break;
-      blocks.push({...options, type, confirmed: false, movements, score: {}});
-    }
+    if (!movements.length) continue;
+    const previous = blocks.find(block => block.type === options.type && block.format === options.format);
+    if (previous) previous.movements.push(...movements);
+    else blocks.push({...options, confirmed: false, movements, score: {}});
   }
   return blocks;
 }

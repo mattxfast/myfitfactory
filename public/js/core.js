@@ -141,6 +141,19 @@ function esc(s) {
     c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"})[c]
   );
 }
+const WOD_BLOCK_LABELS = {
+  warmup: "Échauffement",
+  technique: "Travail technique - haltéro/gym",
+  strength: "Force - renfo - muscu",
+  metcon: "Metcon",
+  finisher: "Finisher",
+};
+function wodDetailHeadings(content) {
+  return String(content ?? "").replace(
+    /^(\s*(?:#{1,6} +)?(?:(?:🎯|🏋️?) +)?)(travail technique|technique|force)(?=[ \t]*(?:$|:|[—–]))/gim,
+    (_, prefix, title) => prefix + WOD_BLOCK_LABELS[title.toLowerCase() === "force" ? "strength" : "technique"]
+  );
+}
 // Détail d’un WOD par rubrique (échauffement, travail technique, force, metcon, finisher…), comme le planning des
 // gestionnaires ; texte brut quand le WOD n’a pas de blocs. parts : [{label, text}].
 function fillWodBody(el, parts, fallback) {
@@ -148,9 +161,12 @@ function fillWodBody(el, parts, fallback) {
   el.classList.toggle("wod-detail-blocks", list.length > 0);
   if (list.length)
     el.innerHTML = list
-      .map(x => `<span class="box-planning-part">${x.label ? `<em>${esc(x.label)}</em>` : ""}${esc(x.text)}</span>`)
+      .map(
+        x =>
+          `<span class="box-planning-part">${x.label ? `<em>${esc(wodDetailHeadings(x.label))}</em>` : ""}${esc(x.text)}</span>`
+      )
       .join("");
-  else el.textContent = fallback;
+  else el.textContent = wodDetailHeadings(fallback);
 }
 function showAuth() {
   clearApiKeyView();

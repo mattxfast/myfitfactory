@@ -309,7 +309,7 @@ test("Préremplissage conservateur et répartition d’un AMRAP confirmé", () =
     blocks.map(b => b.confirmed),
     [false, false]
   );
-  assert.equal(blocks[0].type, "weightlifting");
+  assert.equal(blocks[0].type, "strength");
   assert.deepEqual(
     blocks[0].movements[0].sets,
     Array.from({length: 5}, () => ({reps: 3, load_kg: 50}))
@@ -353,10 +353,10 @@ test("Préremplissage conservateur et répartition d’un AMRAP confirmé", () =
   );
   assert.deepEqual(
     hybrid.map(b => b.type),
-    ["weightlifting", "strength", "metcon"]
+    ["strength", "metcon"]
   );
   assert.deepEqual(hybrid[0].movements[0].sets, Array(3).fill({reps: 2, load_kg: 45}));
-  assert.deepEqual(hybrid[1].movements[0].sets, Array(4).fill({reps: 5, load_kg: 60}));
+  assert.deepEqual(hybrid[0].movements[1].sets, Array(4).fill({reps: 5, load_kg: 60}));
   const manual = prefillSessionResult(
     {
       content: "WOD Hybride #1\n### Haltérophilie\n• 5 × 2 Snatch @ 45 kg\n⚡ METCON — For Time\nFinisher :",
@@ -365,7 +365,7 @@ test("Préremplissage conservateur et répartition d’un AMRAP confirmé", () =
   );
   assert.deepEqual(
     manual.map(b => b.type),
-    ["weightlifting", "metcon"]
+    ["technique", "metcon"]
   );
   assert.equal(manual[0].movements[0].sets.length, 5);
   assert.equal(manual[1].format, "for_time");
@@ -386,9 +386,33 @@ test("Préremplissage conservateur et répartition d’un AMRAP confirmé", () =
   );
   assert.deepEqual(
     actualShape.map(b => b.type),
-    ["weightlifting", "strength", "metcon"]
+    ["technique", "strength", "metcon"]
   );
   assert.equal(actualShape[0].movements[0].movement_id, "lift-1");
   assert.deepEqual(actualShape[0].movements[0].sets, Array(6).fill({reps: 2}));
   assert.deepEqual(actualShape[1].movements[0].sets, Array(3).fill({reps: 5}));
+  const hybrid2 = prefillSessionResult(
+    {
+      blocks: [
+        {type: "technique", text: "15 min\n• 5×2 Clean @ 55 kg", movement_ids: ["clean-1"]},
+        {type: "technique", text: "15 min\n• 4×2 Jerk @ 50 kg", movement_ids: ["jerk-1"]},
+        {type: "metcon", text: "AMRAP · 12 min"},
+      ],
+    },
+    [
+      {id: "clean-1", name: "Clean / power", category: "lift", measurement_method: "load"},
+      {id: "jerk-1", name: "Jerk", category: "lift", measurement_method: "load"},
+    ]
+  );
+  assert.deepEqual(
+    hybrid2.map(block => block.type),
+    ["technique", "metcon"]
+  );
+  assert.deepEqual(
+    hybrid2[0].movements.map(move => [move.movement_id, move.sets.length]),
+    [
+      ["clean-1", 5],
+      ["jerk-1", 4],
+    ]
+  );
 });

@@ -1,3 +1,4 @@
+import {WOD_RESULT_TYPES} from "../public/js/session-result-data.js";
 import {PROGRAM_EDIT_PATH, PROGRAM_SNAPSHOT, editableProgram, parseProgramEdit} from "./program-edits.js";
 import {vapidKeys, sendPush, isAllowedEndpoint, localEcdhKeys} from "./push.js";
 import {
@@ -1918,13 +1919,7 @@ const SCORE_TYPES = ["time", "reps", "load", "none"];
 const frenchDate = d => d.slice(8, 10) + "/" + d.slice(5, 7) + "/" + d.slice(0, 4);
 // Blocs d'un WOD de box, dans l'ordre de la séance. Le texte complet (content) les reprend avec leur titre :
 // c'est lui qui est montré aux membres et repris dans « Réalisé / notes ».
-const BOX_WOD_BLOCKS = [
-  ["warmup", "Échauffement"],
-  ["technique", "Travail technique"],
-  ["strength", "Force"],
-  ["metcon", "Metcon"],
-  ["finisher", "Finisher"],
-];
+const BOX_WOD_BLOCKS = Object.entries(WOD_RESULT_TYPES);
 function boxWodBlocks(input) {
   if (!input || typeof input !== "object") return null;
   const blocks = Object.fromEntries(

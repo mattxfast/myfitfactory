@@ -239,12 +239,13 @@ function renderMetconScore(block) {
 
 function renderSessionResultEditor() {
   const state = sessionResultState,
-    {RESULT_TYPES, RESULT_FORMATS, RESULT_LIMITS, TEAM_UNITS, SCORE_FIELDS, resultScoreFields} = resultData,
+    {RESULT_TYPES, WOD_RESULT_TYPES, RESULT_FORMATS, RESULT_LIMITS, TEAM_UNITS, SCORE_FIELDS, resultScoreFields} =
+      resultData,
     {blocks} = state,
     pending = blocks.some(b => !b.confirmed),
     source = state.source,
     plan = source?.content
-      ? `<details class="session-result-plan"><summary>Voir le prévisionnel</summary><p>${esc(source.content)}</p></details>`
+      ? `<details class="session-result-plan"><summary>Voir le prévisionnel</summary><p>${esc(wodDetailHeadings(source.content))}</p></details>`
       : "",
     choices = Object.fromEntries(
       [...movementCatalog].sort((a, b) => a.name.localeCompare(b.name, "fr")).map(m => [m.id, m.name])
@@ -254,10 +255,15 @@ function renderSessionResultEditor() {
     plan +
     blocks
       .map((block, index) => {
-        const scoreFields = resultScoreFields(block),
+        const type = ["weightlifting", "gymnastics"].includes(block.type) ? "technique" : block.type,
+          legacy = type && !Object.hasOwn(WOD_RESULT_TYPES, type),
+          typeOptions =
+            (legacy ? `<option value="${esc(type)}" selected disabled>${esc(RESULT_TYPES[type])}</option>` : "") +
+            resultOptions(WOD_RESULT_TYPES, type, "Choisir un type"),
+          scoreFields = resultScoreFields(block),
           formatted = ["engine", "team", "other"].includes(block.type) || block.format;
         return `<section class="session-result-card" data-result-block="${index}">
-        <div class="session-result-head">${resultSelect("block", "type", "Type de bloc", RESULT_TYPES, block.type, "Choisir un type")}${resultAction("remove-block", "Supprimer le bloc " + (index + 1), "×")}</div>
+        <div class="session-result-head"><label>Type de bloc<select data-result-group="block" data-result-field="type">${typeOptions}</select></label>${resultAction("remove-block", "Supprimer le bloc " + (index + 1), "×")}</div>
         <label class="movement-check session-result-confirmation"><input type="checkbox" data-result-group="block" data-result-field="confirmed" ${block.confirmed ? "checked" : ""}> Bloc réalisé</label>
         ${
           block.type === "metcon"

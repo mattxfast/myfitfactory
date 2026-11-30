@@ -136,7 +136,7 @@ test("IA : génération d'un WOD pour une semaine", async () => {
   assert.equal(res.status, 200, JSON.stringify(res.data));
   // pas de titre en tête : le contenu commence par le premier bloc
   assert.match(res.data.content, /^🔥 ÉCHAUFFEMENT — 10 min\n/);
-  assert.match(res.data.content, /\n\n🏋️ FORCE — 5x5 · 20 min\n/);
+  assert.match(res.data.content, /\n\n🏋️ FORCE - RENFO - MUSCU — 5x5 · 20 min\n/);
   assert.doesNotMatch(res.data.content, /Squat et sprint/);
   assert.match(res.data.content, /• 5 Back squat @ 75% 1RM/);
   const call = requests.at(-1);
@@ -159,7 +159,7 @@ test("IA : génération d'un WOD pour une semaine", async () => {
   const blocks = JSON.parse(entry().blocks);
   assert.deepEqual(
     blocks.slice(0, 2).map(b => b.label),
-    ["Échauffement", "Force"]
+    ["Échauffement", "Force - renfo - muscu"]
   );
   assert.match(blocks[1].text, /^5x5 · 20 min\n/);
   assert.match(blocks[1].text, /• 5 Back squat @ 75% 1RM/);

@@ -225,7 +225,7 @@ test("WOD du jour : utilise les blocs et les mouvements choisis dans le formulai
   assert.doesNotMatch(requests.at(-1).input, /^(Lieu|Forme du jour) :/m);
   assert.match(requests.at(-1).input, /Force : oui — mouvements imposés : Back squat/);
   assert.match(requests.at(-1).input, /Metcon : non/);
-  assert.equal(res.data.wod.content, "Thrusters et burpees\n\nForce :\n5 x 5 Back squat @ 80 %");
+  assert.equal(res.data.wod.content, "Thrusters et burpees\n\nForce - renfo - muscu :\n5 x 5 Back squat @ 80 %");
   assert.equal(res.data.wod.chrono, null);
   const missing = await alice.post("/daily-wods", request({blocks: {technique: true}}));
   assert.equal(missing.status, 502);

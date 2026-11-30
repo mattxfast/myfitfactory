@@ -1,6 +1,7 @@
 // Génération de WOD par IA (API OpenAI, sans dépendance) : options de séance, prompt modèle, appel et mise en texte.
 // Le Worker (src/worker.js) lit le contexte en base (profil, records, programme, séances) et enregistre le résultat.
 
+import {WOD_RESULT_TYPES} from "../public/js/session-result-data.js";
 import {MOVEMENT_CATEGORIES, movementCategory, prMeasuresTime} from "./movements.js";
 
 export const AI_PROMPT_VERSION = "wod-seance-v4";
@@ -16,8 +17,8 @@ export const AI_BLOCKS = ["echauffement", "technique", "force", "metcon", "retou
 export const AI_MAX_MOVEMENTS = 5;
 const BLOCK_LABELS = {
   echauffement: "Échauffement",
-  technique: "Technique",
-  force: "Force",
+  technique: WOD_RESULT_TYPES.technique,
+  force: WOD_RESULT_TYPES.strength,
   metcon: "Metcon",
   retour_au_calme: "Finisher",
 };
@@ -516,13 +517,6 @@ export function dailyMovementIds(wod, catalog) {
 
 // Blocs d’un WOD généré, pour l’afficher par rubrique dans le détail (comme le planning des gestionnaires) : type,
 // titre et texte de chaque bloc (format, durée, consignes, un mouvement par ligne), puis objectif et note du coach.
-const BLOCK_TITLES = {
-  echauffement: "Échauffement",
-  technique: "Travail technique",
-  force: "Force",
-  metcon: "Metcon",
-  retour_au_calme: "Finisher",
-};
 export function wodBlocks(wod) {
   const parts = (wod.blocs || []).map(b => {
     const format = text(b.format, 60),
@@ -536,7 +530,7 @@ export function wodBlocks(wod) {
       lines.push("• " + [m.reps, m.nom].filter(Boolean).join(" ") + (m.charge ? " @ " + m.charge : ""));
       if (m.scaling) lines.push("   ↳ adapté : " + text(m.scaling, 120));
     }
-    return {type: b.type, label: BLOCK_TITLES[b.type] || b.type, text: lines.filter(Boolean).join("\n").slice(0, 1500)};
+    return {type: b.type, label: BLOCK_LABELS[b.type] || b.type, text: lines.filter(Boolean).join("\n").slice(0, 1500)};
   });
   if (wod.objectif_score) parts.push({type: "objectif", label: "Objectif", text: text(wod.objectif_score, 200)});
   if (wod.notes_coach) parts.push({type: "notes", label: "Note du coach", text: text(wod.notes_coach, 300)});
