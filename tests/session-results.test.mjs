@@ -249,6 +249,8 @@ test("Séance ancienne, résultat partiel, zéros, édition concurrente et choix
 test("Validation des formats et des champs serveur et changement de Metcon sur la même séance", async () => {
   const wrap = block => ({detailed_result: {blocks: [block]}});
   for (const block of [
+    {type: "metcon", score: {time_seconds: 300, reps: 15}},
+    {type: "metcon", score: {reps: -1}},
     {type: "metcon", format: "for_time", score: {time_seconds: 300, progress_reps: 15}},
     {type: "metcon", format: "for_time", time_cap_seconds: 300, score: {time_seconds: 301}},
     {type: "metcon", format: "emom", duration_seconds: 180, score: {validated_minutes: 4}},
@@ -265,6 +267,9 @@ test("Validation des formats et des champs serveur et changement de Metcon sur l
   ])
     assert.equal((await athlete.post("/sessions", session(wrap(block)))).status, 400, JSON.stringify(block));
   const valid = [
+    {type: "metcon", score: {time_seconds: 485}},
+    {type: "metcon", format: "amrap", score: {reps: 150}},
+    {type: "metcon", score: {reps: 0}},
     {type: "metcon", format: "for_time", score: {progress_reps: 0}},
     {
       type: "metcon",
@@ -280,7 +285,10 @@ test("Validation des formats et des champs serveur et changement de Metcon sur l
   const {id} = await ok(athlete.post("/sessions", session(wrap(valid[0]))));
   for (const [i, block] of valid.entries()) {
     if (i) await ok(athlete.put(`/sessions/${id}`, session(wrap(block))));
-    assert.equal((await read(id)).detailed_result.blocks[0].type, block.type);
+    const saved = (await read(id)).detailed_result.blocks[0];
+    assert.equal(saved.type, block.type);
+    if (block.score) assert.deepEqual(saved.score, block.score);
+    if (!block.movements) assert.deepEqual(saved.movements, []);
   }
 });
 
@@ -313,12 +321,19 @@ test("Préremplissage conservateur et répartition d’un AMRAP confirmé", () =
     catalog
   );
   assert.equal(forTime.format, "for_time");
-  assert.equal(forTime.time_cap_seconds, 480);
+  assert.equal(forTime.time_cap_seconds, undefined);
   assert.equal(forTime.duration_seconds, undefined);
   assert.equal(forTime.label, undefined);
   assert.deepEqual(blocks[1].score, {});
-  const amrap = blocks[1];
-  amrap.score = {rounds: 6, extra_reps: 12};
+  assert.deepEqual(blocks[1].movements, []);
+  const amrap = {
+    ...blocks[1],
+    score: {rounds: 6, extra_reps: 12},
+    movements: [
+      {movement_id: "b", per_round: {reps: 10}},
+      {movement_id: "ski", per_round: {calories: 10}},
+    ],
+  };
   const summary = summarizeSessionResult({blocks: [amrap]});
   assert.deepEqual(
     [summary.movements[0].reps, summary.movements[1].calories, summary.blocks[0].scored_units],

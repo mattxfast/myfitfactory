@@ -257,6 +257,8 @@ function normalizeBlock(block, catalog) {
     fail("Les répétitions supplémentaires doivent tenir dans un tour incomplet.");
   if (score.time_seconds != null && score.progress_reps != null)
     fail("Indique soit le temps réalisé, soit les répétitions au time cap.");
+  if (score.reps != null && (score.time_seconds != null || score.progress_reps != null))
+    fail("Indique un seul score de Metcon en temps ou en répétitions.");
   if (settings.time_cap_seconds != null && score.time_seconds > settings.time_cap_seconds)
     fail("Le temps réalisé dépasse le time cap.");
   if (settings.duration_seconds != null && score.validated_minutes * 60 > settings.duration_seconds)

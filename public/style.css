@@ -5095,7 +5095,6 @@ button:active:not(:disabled) {
   margin-top: 8px;
 }
 .session-result-head,
-.session-result-set-actions,
 .session-result-actions {
   display: flex;
   align-items: center;
@@ -5163,9 +5162,6 @@ button:active:not(:disabled) {
   display: table-cell;
   width: 1%;
   white-space: nowrap;
-}
-.session-result-table .session-result-set-actions .smallbtn + .smallbtn {
-  margin-inline-start: 3px;
 }
 .cardio-choices {
   display: grid;

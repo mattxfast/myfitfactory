@@ -66,6 +66,7 @@ function sessionResultSource() {
     blocks,
     content: source?.content || wod?.planned_comment || "",
     movementIds: (daily || box || wod)?.movement_ids || [],
+    scoreType: (daily || box || wod)?.score_type,
   };
 }
 
@@ -148,7 +149,7 @@ const measuredResultFields = object =>
 
 function serializeResultBlock(block) {
   if (!block.confirmed) return null;
-  const {movements, score, confirmed, ...settings} = block,
+  const {movements, score, confirmed, metconScoreField, ...settings} = block,
     written = {
       ...measuredResultFields(settings),
       movements: movements
@@ -202,7 +203,7 @@ function updateSessionResultCount() {
 }
 
 const resultOptions = (choices, value, placeholder = "Non renseigné") =>
-  `<option value="">${esc(placeholder)}</option>` +
+  (placeholder ? `<option value="">${esc(placeholder)}</option>` : "") +
   Object.entries(choices)
     .map(([id, label]) => `<option value="${esc(id)}"${id === value ? " selected" : ""}>${esc(label)}</option>`)
     .join("");
@@ -219,6 +220,23 @@ const resultSelect = (group, key, label, options, current, placeholder) =>
 const resultText = (group, key, label, value, max) =>
   `<label>${esc(label)}<input data-result-group="${group}" data-result-field="${key}" maxlength="${max}" value="${esc(value || "")}"></label>`;
 
+const METCON_SCORE_TYPES = {time_seconds: "Temps", reps: "Répétitions"};
+function metconScoreField(block) {
+  if (block.metconScoreField) return block.metconScoreField;
+  if (block.score.time_seconds != null) return "time_seconds";
+  if (block.score.reps != null || block.score.progress_reps != null || block.score.rounds != null) return "reps";
+  const scoreType = sessionResultState.source?.scoreType;
+  if (scoreType === "time") return "time_seconds";
+  if (scoreType === "reps" || scoreType === "rounds") return "reps";
+  return block.format === "for_time" ? "time_seconds" : "reps";
+}
+function renderMetconScore(block) {
+  const field = metconScoreField(block),
+    config = resultData.SCORE_FIELDS[field],
+    value = field === "reps" ? (block.score.reps ?? block.score.progress_reps) : block.score.time_seconds;
+  return `<div class="session-result-grid">${resultSelect("metcon-type", "metconScoreField", "Type de score", METCON_SCORE_TYPES, field, null)}<label>${config.label}${resultNumber("metcon-score", field, config, value)}</label></div>`;
+}
+
 function renderSessionResultEditor() {
   const state = sessionResultState,
     {RESULT_TYPES, RESULT_FORMATS, RESULT_LIMITS, TEAM_UNITS, SCORE_FIELDS, resultScoreFields} = resultData,
@@ -228,37 +246,45 @@ function renderSessionResultEditor() {
     plan = source?.content
       ? `<details class="session-result-plan"><summary>Voir le prévisionnel</summary><p>${esc(source.content)}</p></details>`
       : "",
-    options = movementCatalog.map(m => `<option value="${esc(m.name)}"></option>`).join("");
+    choices = Object.fromEntries(
+      [...movementCatalog].sort((a, b) => a.name.localeCompare(b.name, "fr")).map(m => [m.id, m.name])
+    );
   sessionResultEditor.innerHTML =
     (pending ? '<p class="hint">Vérifie les valeurs proposées et coche les blocs que tu as réalisés.</p>' : "") +
     plan +
-    `<datalist id="session-result-catalog">${options}</datalist>` +
     blocks
       .map((block, index) => {
         const scoreFields = resultScoreFields(block),
-          formatted = ["metcon", "engine", "team", "other"].includes(block.type) || block.format;
+          formatted = ["engine", "team", "other"].includes(block.type) || block.format;
         return `<section class="session-result-card" data-result-block="${index}">
         <div class="session-result-head">${resultSelect("block", "type", "Type de bloc", RESULT_TYPES, block.type, "Choisir un type")}${resultAction("remove-block", "Supprimer le bloc " + (index + 1), "×")}</div>
         <label class="movement-check"><input type="checkbox" data-result-group="block" data-result-field="confirmed" ${block.confirmed ? "checked" : ""}> Bloc réalisé</label>
-        ${formatted ? `<div class="session-result-grid">${resultSelect("block", "format", "Format", RESULT_FORMATS, block.format)}${block.format === "for_time" ? resultTimeCap(block.time_cap_seconds) : ""}${scoreFields.map(key => `<label>${SCORE_FIELDS[key].label}${resultNumber("score", key, SCORE_FIELDS[key], block.score[key])}</label>`).join("")}${block.type === "team" ? resultSelect("score", "team_unit", "Unité du score collectif", TEAM_UNITS, block.score.team_unit) + resultText("score", "individual_contribution", "Contribution individuelle", block.score.individual_contribution, 500) : ""}</div>` : ""}
-        ${block.movements.map((move, m) => renderSessionResultMovement(block, move, m)).join("")}
-        ${resultAction("add-movement", "Ajouter un mouvement au bloc " + (index + 1), "＋ Mouvement")}
+        ${
+          block.type === "metcon"
+            ? renderMetconScore(block)
+            : `
+          ${formatted ? `<div class="session-result-grid">${resultSelect("block", "format", "Format", RESULT_FORMATS, block.format)}${block.format === "for_time" ? resultTimeCap(block.time_cap_seconds) : ""}${scoreFields.map(key => `<label>${SCORE_FIELDS[key].label}${resultNumber("score", key, SCORE_FIELDS[key], block.score[key])}</label>`).join("")}${block.type === "team" ? resultSelect("score", "team_unit", "Unité du score collectif", TEAM_UNITS, block.score.team_unit) + resultText("score", "individual_contribution", "Contribution individuelle", block.score.individual_contribution, 500) : ""}</div>` : ""}
+          ${block.movements.map((move, m) => renderSessionResultMovement(block, move, m, choices)).join("")}
+          ${resultAction("add-movement", "Ajouter un mouvement au bloc " + (index + 1), "＋ Mouvement")}`
+        }
       </section>`;
       })
       .join("") +
-    `<div class="session-result-actions">${resultAction("add-block", "Ajouter un bloc", "＋ Bloc", blocks.length >= RESULT_LIMITS.blocks ? " disabled" : "")}${pending && blocks.filter(b => !b.confirmed).length > 1 ? resultAction("confirm-all", "Confirmer tous les blocs affichés", "Confirmer les blocs") : ""}</div>`;
+    `<div class="session-result-actions">${resultAction("add-block", "Ajouter un bloc", "＋ Bloc", blocks.length >= RESULT_LIMITS.blocks ? " disabled" : "")}</div>`;
   updateSessionResultCount();
 }
 
-function renderSessionResultMovement(block, move, index) {
+function renderSessionResultMovement(block, move, index, choices) {
   const {SET_FIELDS, resultRoundFields, resultSetFields} = resultData,
     entry = movementCatalog.find(m => m.id === move.movement_id) || move,
     title = move.movement_name || "",
     fields = resultSetFields(block.type, entry),
     target = resultRoundFields(block.type, entry),
-    sets = move.sets;
+    sets = move.sets,
+    options =
+      move.movement_id && !Object.hasOwn(choices, move.movement_id) ? {[move.movement_id]: title, ...choices} : choices;
   return `<section class="session-result-movement" data-result-move="${index}">
-    <div class="session-result-head"><label>Mouvement<input type="search" data-result-movement-search list="session-result-catalog" autocomplete="off" value="${esc(title)}" placeholder="Chercher dans le catalogue"></label>${resultAction("remove-movement", "Supprimer le mouvement " + (title || index + 1), "×")}</div>
+    <div class="session-result-head"><label>Mouvement<select data-result-movement-select><option value="" disabled${move.movement_id ? "" : " selected"}>Choisir un mouvement</option>${resultOptions(options, move.movement_id, null)}</select></label>${resultAction("remove-movement", "Supprimer le mouvement " + (title || index + 1), "×")}</div>
     ${move.replaced_movement_name ? `<p class="hint">Remplace ${esc(move.replaced_movement_name)}</p>` : ""}
     ${
       move.movement_id
@@ -269,7 +295,7 @@ function renderSessionResultMovement(block, move, index) {
           ? `<div class="session-result-table"><table><thead><tr><th scope="col">${block.type === "engine" ? "Effort" : "Série"}</th>${fields.map(key => `<th scope="col">${SET_FIELDS[key].label}</th>`).join("")}<th scope="col" aria-label="Actions"></th></tr></thead><tbody>${sets
               .map(
                 (set, i) =>
-                  `<tr data-result-set="${i}"><th scope="row">${i + 1}</th>${fields.map(key => `<td>${resultNumber("set", key, SET_FIELDS[key], set[key], `${SET_FIELDS[key].label}, série ${i + 1}`)}</td>`).join("")}<td class="session-result-set-actions">${resultAction("duplicate-set", "Dupliquer la série " + (i + 1), "＋")}${resultAction("remove-set", "Supprimer la série " + (i + 1), "×")}</td></tr>`
+                  `<tr data-result-set="${i}"><th scope="row">${i + 1}</th>${fields.map(key => `<td>${resultNumber("set", key, SET_FIELDS[key], set[key], `${SET_FIELDS[key].label}, série ${i + 1}`)}</td>`).join("")}<td class="session-result-set-actions">${resultAction("remove-set", "Supprimer la série " + (i + 1), "×")}</td></tr>`
               )
               .join("")}</tbody></table></div>`
           : ""
@@ -311,11 +337,6 @@ sessionResultEditor.onclick = event => {
     case "remove-block":
       state.blocks.splice(blockIndex, 1);
       break;
-    case "confirm-all":
-      state.blocks.forEach(block => {
-        block.confirmed = true;
-      });
-      break;
     case "add-movement":
       if (state.blocks.reduce((sum, b) => sum + b.movements.length, 0) >= resultData.RESULT_LIMITS.movements)
         return toast("Nombre maximal de mouvements atteint.");
@@ -328,10 +349,6 @@ sessionResultEditor.onclick = event => {
       if (limitResultSets(move)) return toast("Nombre maximal de séries atteint.");
       move.sets.push({});
       break;
-    case "duplicate-set":
-      if (limitResultSets(move)) return toast("Nombre maximal de séries atteint.");
-      move.sets.splice(Number(setIndex) + 1, 0, {...move.sets[setIndex]});
-      break;
     case "remove-set":
       move.sets.splice(setIndex, 1);
       break;
@@ -340,7 +357,7 @@ sessionResultEditor.onclick = event => {
   renderSessionResultEditor();
   if (button.dataset.resultAction === "add-movement")
     sessionResultEditor
-      .querySelector(`[data-result-block="${blockIndex}"] [data-result-move="${block.movements.length - 1}"] input`)
+      .querySelector(`[data-result-block="${blockIndex}"] [data-result-move="${block.movements.length - 1}"] select`)
       ?.focus();
   if (button.dataset.resultAction === "add-set")
     sessionResultEditor
@@ -357,23 +374,28 @@ function updateSessionResultField(input) {
   if (!field) return;
   const {block, move, setIndex} = sessionResultAt(input),
     state = sessionResultState,
-    target = {
-      block,
-      minutes: block,
-      score: block?.score,
-      per_round: move && (move.per_round ||= {}),
-      set: move?.sets[setIndex],
-    }[group];
+    value = input.value === "" ? null : input.valueAsNumber;
+  if (group === "metcon-score") {
+    block.metconScoreField = field;
+    block.score = {[field]: value};
+    state.touched = true;
+    return;
+  }
+  const target = {
+    block,
+    minutes: block,
+    score: block?.score,
+    per_round: move && (move.per_round ||= {}),
+    set: move?.sets[setIndex],
+  }[group];
   if (!target) return;
   target[field] =
     input.type === "checkbox"
       ? input.checked
       : input.type === "number"
-        ? input.value === ""
-          ? null
-          : group === "minutes"
-            ? Math.round(input.valueAsNumber * 60)
-            : input.valueAsNumber
+        ? value != null && group === "minutes"
+          ? Math.round(value * 60)
+          : value
         : input.value;
   state.touched = true;
 }
@@ -385,15 +407,10 @@ sessionResultEditor.oninput = event => {
 
 sessionResultEditor.onchange = event => {
   const input = event.target,
-    {block, move} = sessionResultAt(input);
-  if (input.hasAttribute("data-result-movement-search")) {
-    const entry = movementCatalog.find(m => m.name.toLowerCase() === input.value.trim().toLowerCase());
-    if (!entry) {
-      input.value = move.movement_name || "";
-      toast("Choisis un mouvement dans les suggestions du catalogue.");
-      return;
-    }
-    if (entry.id === move.movement_id) return;
+    {block, move, blockIndex, moveIndex} = sessionResultAt(input);
+  if (input.hasAttribute("data-result-movement-select")) {
+    const entry = movementCatalog.find(m => m.id === input.value);
+    if (!entry || entry.id === move.movement_id) return;
     const prior = move.planned_movement_id || move.replaces_movement_id || move.movement_id,
       priorName = movementCatalog.find(m => m.id === prior)?.name || move.replaced_movement_name || move.movement_name;
     Object.assign(move, {
@@ -411,9 +428,21 @@ sessionResultEditor.onchange = event => {
       move.per_round = keepResultFields(move.per_round, resultData.resultRoundFields(block.type, entry));
     sessionResultState.touched = true;
     renderSessionResultEditor();
+    sessionResultEditor
+      .querySelector(
+        `[data-result-block="${blockIndex}"] [data-result-move="${moveIndex}"] [data-result-movement-select]`
+      )
+      ?.focus();
+  } else if (input.dataset.resultGroup === "metcon-type") {
+    block.metconScoreField = input.value;
+    block.score = {};
+    sessionResultState.touched = true;
+    renderSessionResultEditor();
+    sessionResultEditor.querySelector(`[data-result-block="${blockIndex}"] [data-result-group="metcon-type"]`)?.focus();
   } else if (input.tagName === "SELECT" || input.type === "checkbox") {
     updateSessionResultField(input);
     if (input.dataset.resultGroup === "block" && ["format", "type"].includes(input.dataset.resultField)) {
+      if (block.type === "metcon") block.movements = [];
       if (["strength", "weightlifting", "gymnastics"].includes(block.type)) block.format = null;
       if (block.format !== "for_time") block.time_cap_seconds = null;
       block.score = keepResultFields(block.score, [

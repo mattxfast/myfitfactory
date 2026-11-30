@@ -102,6 +102,10 @@ export function prefillSessionResult(source, catalog) {
     if (!part) continue;
     const options = blockOptions(part);
     if (!options) continue;
+    if (options.type === "metcon") {
+      blocks.push({type: options.type, format: options.format, confirmed: false, movements: [], score: {}});
+      continue;
+    }
     const candidates = Array.isArray(part.mouvements)
       ? part.mouvements.map(m => ({
           id: m.movement_id,

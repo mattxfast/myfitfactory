@@ -26,6 +26,7 @@ export const SCORE_FIELDS = {
   rounds: {label: "Tours complets", max: 1000, step: 1},
   extra_reps: {label: "Répétitions supplémentaires", max: 10000, step: 1},
   time_seconds: {label: "Temps réalisé (s)", max: 86400, step: 1},
+  reps: {label: "Répétitions", max: 100000, step: 1},
   progress_reps: {label: "Répétitions au time cap", max: 100000, step: 1},
   validated_minutes: {label: "Minutes validées", max: 1440, step: 1},
   team_value: {label: "Score collectif", max: 1000000, step: 0.01},
@@ -49,6 +50,7 @@ export function resultScoreFields(block) {
     {amrap: ["rounds", "extra_reps"], for_time: ["time_seconds", "progress_reps"], emom: ["validated_minutes"]}[
       block.format
     ] || [];
+  if (block.type === "metcon") return [...new Set([...fields, "time_seconds", "reps"])];
   return block.type === "team" ? [...fields, "team_value"] : fields;
 }
 
