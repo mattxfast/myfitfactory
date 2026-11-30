@@ -188,6 +188,8 @@ function syncSessionWod(session = null) {
     box.dataset.presetWod = boxWod.id;
   }
   renderSessionScore(session);
+  refreshSessionResultPrefill();
+  applySessionResultFocus();
   syncSessionMovementCount();
   syncSessionType(session);
 }
@@ -207,7 +209,10 @@ function syncSessionMovementCount() {
   const n = $("#sessionmovementchecks").querySelectorAll("input:checked").length;
   $("#sessionmovementcount").textContent = n ? n + (n > 1 ? " cochés" : " coché") : "aucun coché";
 }
-$("#sessionmovementchecks").onchange = syncSessionMovementCount;
+$("#sessionmovementchecks").onchange = e => {
+  noteSessionFocusChoice(e.target);
+  syncSessionMovementCount();
+};
 function applySessionWodDefaults() {
   const fields = $("#sessionform").elements,
     wod = selectedProgramWod();
@@ -412,6 +417,7 @@ function openSession(s = null, presetWodId = "") {
   const f = $("#sessionform");
   editedSession = s;
   f.reset();
+  initializeSessionResults(s);
   $("#sessionmovementchecks").innerHTML = "";
   $("#sessionmovementchecks").dataset.presetWod = "";
   $("#sessionmovementdetails").open = false;
@@ -451,6 +457,7 @@ function openSession(s = null, presetWodId = "") {
         wod_date: s.box_wod_date || s.session_date,
         name: s.wod_name,
         content: s.planned_comment || "",
+        blocks: s.planned_blocks,
         score_type: s.score_type || "none",
         ...boxWodsById.get(s.box_wod_id),
       },
@@ -463,6 +470,7 @@ function openSession(s = null, presetWodId = "") {
         wod_date: s.daily_wod_date || s.session_date,
         title: s.wod_name,
         content: s.planned_comment || "",
+        blocks: s.planned_blocks,
         benchmark_id: s.benchmark_id,
         common_wod_id: s.common_wod_id,
         score_type: s.score_type,
@@ -632,7 +640,7 @@ async function saveSession(event) {
   if (event) event.preventDefault();
   const form = $("#sessionform"),
     button = $("#savesession");
-  if (button.disabled || form.elements.wod_id.disabled || !form.reportValidity()) return;
+  if (button.disabled || form.elements.wod_id.disabled || !validateSessionResultForm(form)) return;
   const f = new FormData(form),
     id = f.get("session_id"),
     cardio = f.get("cardio_intensity"),
@@ -643,6 +651,7 @@ async function saveSession(event) {
   }
   button.disabled = true;
   $("#sessionerror").textContent = "";
+  const detailedResult = readSessionResults();
   const body = {
     program_id: f.get("program_id"),
     wod_id: f.get("wod_id"),
@@ -651,6 +660,7 @@ async function saveSession(event) {
     duration_minutes: Number(f.get("duration_minutes")),
     started_at: new Date(f.get("session_date") + "T" + f.get("start_time")).toISOString(),
     actual_comment: f.get("actual_comment"),
+    ...(detailedResult === undefined ? {} : {detailed_result: detailedResult}),
     ...(!id || intensity !== null || editedSession?.cardio_intensity !== undefined
       ? {cardio_intensity: intensity}
       : {}),

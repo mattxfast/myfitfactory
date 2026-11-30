@@ -9,7 +9,7 @@ dire « fais l'idée 7 ».
 - Nouvelle idée : l'ajouter dans la bonne rubrique avec le **numéro suivant le plus grand existant**.
 - *En italique* : la décision de Matt quand il y en a une.
 
-Prochain numéro libre : **83**
+Prochain numéro libre : **91**
 
 ## Fiabilité et exploitation
 
@@ -111,6 +111,7 @@ Prochain numéro libre : **83**
 
 ## Fait
 
+- [x] **90.** Résultats détaillés facultatifs des séances, Focus issus du réalisé et contexte enrichi pour le coach. Implémentation sur `feature/resultats-seances-v1` le 30/11/2026, en attente de validation pour la mise en ligne.
 - [x] **25.** Logs du Worker, limitation des tentatives de connexion, bibliothèque Excel et polices hébergées dans l'app.
 - [x] **26.** Rappels par notification, mode hors ligne avec resynchronisation, chronomètre de WOD.
 - [x] **27.** Renommage en myFitFactory (dépôt, Worker, base D1), icône et écran de démarrage, police Saira.

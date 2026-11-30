@@ -5059,6 +5059,116 @@ button:active:not(:disabled) {
 .form-block .two {
   gap: 0 10px;
 }
+.session-result-plan {
+  color: var(--muted);
+  margin: 8px 0;
+}
+.session-result-plan p {
+  white-space: pre-line;
+  margin: 4px 0;
+}
+.session-result-plan:not([open]) > summary::before {
+  content: "+";
+}
+.session-result-card,
+.session-result-movement {
+  min-width: 0;
+  border: 1px solid var(--content-border);
+  border-radius: 10px;
+  padding: 8px;
+  margin-top: 8px;
+}
+.session-result-card {
+  background: var(--surface);
+}
+.session-result-card h4,
+.session-result-feeling h4 {
+  margin: 0;
+}
+.session-result-saved p,
+.session-result-measure,
+.session-result-saved ol {
+  margin: 5px 0;
+}
+.session-result-saved ol {
+  padding-inline-start: 24px;
+}
+.session-result-saved-move {
+  margin-top: 8px;
+}
+.session-result-head,
+.session-result-set-actions,
+.session-result-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+.session-result-head label {
+  flex: 1;
+  min-width: 0;
+}
+.session-result-actions {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  margin: 8px 0 12px;
+}
+.session-result-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 6px;
+}
+.session-result-editor .smallbtn {
+  min-width: 32px;
+  min-height: 36px;
+  margin: 0;
+  padding: 3px 7px;
+}
+.session-result-editor input:not([type="checkbox"]),
+.session-result-editor select,
+.session-result-editor textarea {
+  min-width: 0;
+  padding: 6px;
+}
+.session-result-round {
+  min-width: 0;
+  margin-top: 8px;
+  border: 1px solid var(--content-border);
+}
+.session-result-table {
+  overflow-x: auto;
+  margin: 6px 0;
+}
+.session-result-table table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 12px;
+}
+.session-result-table th,
+.session-result-table td {
+  border-bottom: 1px solid var(--content-border);
+  padding: 3px;
+}
+.session-result-table input[type="number"] {
+  width: 100%;
+  min-width: 41px;
+  margin: 0;
+  padding: 4px;
+  appearance: textfield;
+}
+.session-result-table input::-webkit-inner-spin-button,
+.session-result-table input::-webkit-outer-spin-button {
+  appearance: none;
+}
+.session-result-table td.session-result-set-actions {
+  display: table-cell;
+  width: 1%;
+  white-space: nowrap;
+}
+.session-result-table .session-result-set-actions .smallbtn + .smallbtn {
+  margin-inline-start: 3px;
+}
 .cardio-field {
   min-inline-size: 0;
 }

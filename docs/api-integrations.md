@@ -194,6 +194,47 @@ curl -X PUT "${BASE_URL}/api/sessions/${SEANCE_ID}" \
   --data '{"duration_minutes": 45, "actual_comment": "Séance technique"}'
 ```
 
+## Résultats détaillés d’une séance
+
+`POST /api/sessions` et `PUT /api/sessions/{id}` acceptent le champ facultatif `detailed_result`. Une édition conserve le résultat si le champ est omis. `null` supprime le résultat, et un objet le remplace entièrement. Les préconditions `If-Match` et les permissions existantes s’appliquent. Le corps suivant illustre une édition partielle avec la version lue dans `GET /api/week-data`.
+
+```json
+{
+  "detailed_result": {
+    "version": 1,
+    "blocks": [
+      {
+        "type": "strength",
+        "movements": [
+          {
+            "movement_id": "front-squat",
+            "replaces_movement_id": "back-squat",
+            "sets": [{"reps": 5, "load_kg": 60}],
+            "rpe": 7.5
+          }
+        ]
+      },
+      {
+        "type": "metcon",
+        "format": "amrap",
+        "duration_seconds": 720,
+        "score": {"rounds": 6, "extra_reps": 0},
+        "movements": [{"movement_id": "burpees", "per_round": {"reps": 10}}]
+      }
+    ],
+    "feeling": {"effort": "hard", "pain": "none"}
+  }
+}
+```
+
+Les identifiants d’exemple sont à remplacer par ceux du catalogue. Chaque bloc exige `type` parmi `strength`, `weightlifting`, `gymnastics`, `metcon`, `engine`, `team`, `other`. `label`, `format` (`amrap`, `for_time`, `emom`, `other`), `duration_seconds`, `time_cap_seconds`, `score` et `movements` sont facultatifs. Chaque mouvement exige `movement_id`. Le serveur renseigne le nom, la catégorie, la méthode de mesure et, si applicable, le nom du mouvement remplacé. `sets` contient les quantités compatibles avec ce mouvement parmi `reps`, `load_kg`, `duration_seconds`, `distance_m`, `calories`, `unbroken_reps`. En AMRAP, `per_round` décrit les quantités par tour que l’athlète a confirmées. Les volumes sont déduits de ces quantités à partir des tours effectivement saisis. `rpe` est compris entre 1 et 10 par pas de 0,5. `technique` accepte `review`, `correct`, `fluid`.
+
+Le score AMRAP utilise `rounds` et `extra_reps`, For Time utilise `time_seconds` ou `progress_reps`, EMOM utilise `validated_minutes`. Un bloc Team peut renseigner `team_value`, `team_unit` (`reps`, `rounds`, `seconds`, `kg`, `points`) et `individual_contribution`. Le ressenti accepte `effort` (`easy`, `moderate`, `hard`, `very_hard`), `pain` (`none`, `mild`, `significant`), `pain_location` et `comment`. Les résultats sont limités à 16 blocs, 60 mouvements, 400 séries au total, 50 séries par mouvement et 64 Kio de JSON. Une valeur absente reste inconnue. Zéro est un résultat explicite pour les quantités qui l’acceptent.
+
+Les listes explicites `movement_ids` et `catalog_movement_ids` priment. Quand elles sont omises, les mouvements déclarés réalisés alimentent le Focus selon l’éligibilité existante, en conservant les choix manuels à l’édition. L’éditeur enregistre ces choix dans `focus_overrides`, un objet facultatif indexé par liste (`movement_ids` ou `catalog_movement_ids`), puis par identifiant, avec un booléen par case.
+
+`GET /api/week-data`, le contexte de coaching (`week.completed_sessions`, `recent.sessions`) et la route Web `GET /api/sessions` renvoient `detailed_result` et `detailed_result_summary` sur chaque séance. Les deux champs valent `null` quand il n’y a pas de résultat détaillé. Le résumé contient les mesures par bloc et par mouvement (`sets`, `reps`, `tonnage_kg`, `max_load_kg`, `relative_1rm_pct`, `distance_m`, `duration_seconds`, `calories`, `unbroken_reps`), ainsi que `total_tonnage_kg` pour la séance. Les mesures impossibles à calculer valent `null`. Les totaux additionnent les quantités renseignées. Un score collectif ne permet pas de déduire le volume individuel. La route de contexte conserve sa permission `coaching:read`.
+
 ## Gérer son planning hebdomadaire (V3.2)
 
 Le planning est personnel. Une entrée correspond à un couple `week_start` et `wod_id` pour le propriétaire de la clé. Les nouvelles routes portent sur ses propres programmes et ceux qu’il suit actuellement, aux dates choisies pour leur suivi. Les WOD internes « Autres » et le programme technique « Hors programme » sont exclus. La lecture existante des plans dans `GET /api/week-data` reste comprise dans `workouts:read`. Les clés existantes ne reçoivent aucune des deux nouvelles permissions.

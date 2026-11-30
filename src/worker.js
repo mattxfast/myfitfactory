@@ -36,6 +36,15 @@ import {BENCHMARKS, benchmarkById, benchmarkOut, benchmarkMovementIds, benchmark
 import {REPORT_PROMPT_VERSION, reportCoachComment} from "./report.js";
 import {MOVEMENT_CATEGORIES, movementCategory, validMeasurementMethod} from "./movements.js";
 import {
+  detailedFocus,
+  mergeDetailedFocus,
+  resultMovementIds,
+  sessionResultView,
+  sessionsWithResults,
+  storedSessionResult,
+  validateSessionResult,
+} from "./session-results.js";
+import {
   EXTERNAL_WOD_PATH,
   EXTERNAL_PROGRAM_PATH,
   externalProgramInput,
@@ -960,6 +969,18 @@ async function ensureV2Schema(env) {
           await env.DB.prepare("ALTER TABLE " + table + " ADD COLUMN archived INTEGER NOT NULL DEFAULT 0").run();
       }
     });
+    await runMigration("v59-detailed-session-results", async () => {
+      const {results} = await env.DB.prepare("PRAGMA table_info(training_sessions)").all();
+      if (!results.some(column => column.name === "detailed_result")) {
+        try {
+          await env.DB.prepare(
+            "ALTER TABLE training_sessions ADD COLUMN detailed_result TEXT CHECK(detailed_result IS NULL OR json_valid(detailed_result))"
+          ).run();
+        } catch (error) {
+          if (!String(error.message).includes("duplicate column name: detailed_result")) throw error;
+        }
+      }
+    });
   })().catch(err => {
     schemaReady = null;
     throw err;
@@ -1723,7 +1744,15 @@ const boxRole = (e, userId, boxId, role) =>
     .first();
 // Séances : WOD du programme, « Autres » ou WOD d'une box (avec score et catégorie).
 const SESSION_SELECT =
-  "SELECT s.*,a.name AS activity_name,COALESCE(bw.name,dw.title,CASE WHEN w.name='__AUTRES__' THEN 'Autres' ELSE w.name END) AS wod_name,COALESCE(bw.content,dw.content,w.planned_comment) AS planned_comment,p.name AS program_name,bw.box_id,bw.wod_date AS box_wod_date,COALESCE(bw.score_type,dw.score_type,s.program_score_type) AS score_type,dw.benchmark_id,dw.common_wod_id,bx.name AS box_name,bc.name AS score_category_name,dw.wod_date AS daily_wod_date,wt.name AS wod_type_name,su.first_name AS shared_from_first_name,su.last_name AS shared_from_last_name FROM training_sessions s JOIN program_wods w ON w.id=s.wod_id JOIN programs p ON p.id=s.program_id LEFT JOIN activities a ON a.id=s.activity_id LEFT JOIN box_wods bw ON bw.id=s.box_wod_id LEFT JOIN boxes bx ON bx.id=bw.box_id LEFT JOIN box_categories bc ON bc.id=s.score_category_id LEFT JOIN daily_wods dw ON dw.id=s.daily_wod_id AND dw.user_id=s.user_id LEFT JOIN users su ON su.id=s.shared_from_user_id LEFT JOIN wod_types wt ON wt.id=s.type_id WHERE s.user_id=?";
+  "SELECT s.*,a.name AS activity_name,COALESCE(bw.name,dw.title,CASE WHEN w.name='__AUTRES__' THEN 'Autres' ELSE w.name END) AS wod_name,COALESCE(bw.content,dw.content,w.planned_comment) AS planned_comment,COALESCE(bw.blocks,dw.blocks) AS planned_blocks,p.name AS program_name,bw.box_id,bw.wod_date AS box_wod_date,COALESCE(bw.score_type,dw.score_type,s.program_score_type) AS score_type,dw.benchmark_id,dw.common_wod_id,bx.name AS box_name,bc.name AS score_category_name,dw.wod_date AS daily_wod_date,wt.name AS wod_type_name,su.first_name AS shared_from_first_name,su.last_name AS shared_from_last_name FROM training_sessions s JOIN program_wods w ON w.id=s.wod_id JOIN programs p ON p.id=s.program_id LEFT JOIN activities a ON a.id=s.activity_id LEFT JOIN box_wods bw ON bw.id=s.box_wod_id LEFT JOIN boxes bx ON bx.id=bw.box_id LEFT JOIN box_categories bc ON bc.id=s.score_category_id LEFT JOIN daily_wods dw ON dw.id=s.daily_wod_id AND dw.user_id=s.user_id LEFT JOIN users su ON su.id=s.shared_from_user_id LEFT JOIN wod_types wt ON wt.id=s.type_id WHERE s.user_id=?";
+
+async function updatedDetailedFocus(db, previous, saved, result, programId, wodId, anyMovement) {
+  const [before, after] = await Promise.all([
+    detailedFocus(db, saved, previous.program_id, previous.wod_id),
+    detailedFocus(db, result, programId, wodId, anyMovement),
+  ]);
+  return (key, stored) => mergeDetailedFocus(key, stored, before, after, saved?.focus_overrides?.[key]);
+}
 // Partenaires tagués sur une séance (10 au plus, sans l'auteur) ; null si la requête n'en parle pas (inchangés).
 function sessionTagIds(b, userId) {
   if (!Array.isArray(b.tagged_user_ids)) return null;
@@ -2156,6 +2185,7 @@ const SESSION_EDIT_FIELDS = new Set([
   "score_type",
   "movement_ids",
   "catalog_movement_ids",
+  "detailed_result",
 ]);
 
 async function editApiSession(r, e, userId, id, adminEmail) {
@@ -2246,8 +2276,13 @@ async function editApiSession(r, e, userId, id, adminEmail) {
   if (body.activity_id !== undefined && !(await activeSessionActivity(e, body.activity_id, adminEmail)))
     return json({error: "Sport ou durée invalide."}, 400);
 
-  const replaceProgram = Object.hasOwn(body, "movement_ids"),
-    replaceCatalog = Object.hasOwn(body, "catalog_movement_ids");
+  const savedDetail = storedSessionResult(previous.detailed_result),
+    detail = await validateSessionResult(e.DB, body.detailed_result, savedDetail);
+  if (detail.error) return json({error: detail.error}, 400);
+  const deriveFocus =
+      detail.value !== undefined && (resultMovementIds(detail.value).length || resultMovementIds(savedDetail).length),
+    replaceProgram = Object.hasOwn(body, "movement_ids") || deriveFocus,
+    replaceCatalog = Object.hasOwn(body, "catalog_movement_ids") || deriveFocus;
   if (
     [body.movement_ids, body.catalog_movement_ids].some(
       ids =>
@@ -2279,14 +2314,14 @@ async function editApiSession(r, e, userId, id, adminEmail) {
   let checks = [];
   if (associationChanged || replaceProgram || replaceCatalog) {
     const [storedProgram, storedCatalog] = await Promise.all([
-      associationChanged && !replaceProgram
+      !Object.hasOwn(body, "movement_ids") && (associationChanged || deriveFocus)
         ? e.DB.prepare(
             "SELECT movement_id FROM session_movement_checks WHERE session_id=? AND EXISTS(SELECT 1 FROM training_sessions WHERE id=? AND user_id=?)"
           )
             .bind(id, id, userId)
             .all()
         : null,
-      associationChanged && !replaceCatalog
+      !Object.hasOwn(body, "catalog_movement_ids") && (associationChanged || deriveFocus)
         ? e.DB.prepare(
             "SELECT catalog_movement_id FROM session_catalog_movement_checks WHERE session_id=? AND EXISTS(SELECT 1 FROM training_sessions WHERE id=? AND user_id=?)"
           )
@@ -2294,13 +2329,17 @@ async function editApiSession(r, e, userId, id, adminEmail) {
             .all()
         : null,
     ]);
+    const merge = deriveFocus
+      ? await updatedDetailedFocus(e.DB, previous, savedDetail, detail.value, programId, wodId, w.name === "__AUTRES__")
+      : (_, stored) => stored;
     checks = await movementCheckStatements(
       e,
       userId,
       id,
       programId,
-      body.movement_ids ?? storedProgram?.results.map(row => row.movement_id) ?? [],
-      body.catalog_movement_ids ?? storedCatalog?.results.map(row => row.catalog_movement_id) ?? [],
+      body.movement_ids ?? merge("movement_ids", storedProgram?.results.map(row => row.movement_id) || []),
+      body.catalog_movement_ids ??
+        merge("catalog_movement_ids", storedCatalog?.results.map(row => row.catalog_movement_id) || []),
       w.name === "__AUTRES__",
       wodId,
       true,
@@ -2314,7 +2353,7 @@ async function editApiSession(r, e, userId, id, adminEmail) {
     ...checks,
     e.DB.prepare(
       "UPDATE training_sessions SET program_id=?,wod_id=?,session_date=?,activity_id=?,duration_minutes=?," +
-        "actual_comment=?,started_at=?,type_id=?,score_value=?,program_score_type=?,cardio_intensity=?,updated_at=CURRENT_TIMESTAMP,edit_version=? " +
+        "actual_comment=?,started_at=?,type_id=?,score_value=?,program_score_type=?,cardio_intensity=?,detailed_result=?,updated_at=CURRENT_TIMESTAMP,edit_version=? " +
         "WHERE id=? AND user_id=? AND edit_version=? AND " +
         SESSION_API_EDITABLE
     ).bind(
@@ -2329,6 +2368,7 @@ async function editApiSession(r, e, userId, id, adminEmail) {
       score.value,
       score.type,
       body.cardio_intensity === undefined ? previous.cardio_intensity : body.cardio_intensity,
+      detail.value === undefined ? previous.detailed_result : detail.value && JSON.stringify(detail.value),
       nextVersion,
       id,
       userId,
@@ -3054,6 +3094,7 @@ async function coachingContext(r, e, userId) {
     box_wod_id: s.box_wod_id ?? null,
     actual_comment: s.actual_comment,
     cardio_intensity: s.cardio_intensity ?? null,
+    ...sessionResultView(storedSessionResult(s.detailed_result), pr.results, s.session_date),
     worked_movements: [...(checked.get(s.id)?.values() || [])],
   }));
   const during = actual.filter(s => s.session_date >= week),
@@ -6389,7 +6430,7 @@ async function api(r, e, p, ctx = null, apiUser = null) {
         .all(),
     ]);
     return json({
-      sessions: s.results,
+      sessions: await sessionsWithResults(e.DB, u.id, s.results),
       flags: f.results,
       plans: pl.results,
       checks: c.results,
@@ -6418,7 +6459,7 @@ async function api(r, e, p, ctx = null, apiUser = null) {
     const x = await e.DB.prepare(sql)
       .bind(...args)
       .all();
-    return json({sessions: x.results});
+    return json({sessions: await sessionsWithResults(e.DB, u.id, x.results)});
   }
   m = p.match(/^\/api\/wods\/([\w-]+)\/scores$/);
   if (m && r.method === "GET") {
@@ -6439,6 +6480,8 @@ async function api(r, e, p, ctx = null, apiUser = null) {
         e.DB.prepare("SELECT 1 FROM training_sessions WHERE id=? AND user_id=?").bind(cid, u.id).first();
     if (cid && (await existingSession())) return json({ok: true, id: cid});
     if (!validCardioIntensity(b.cardio_intensity)) return invalidCardioIntensity();
+    const detail = await validateSessionResult(e.DB, b.detailed_result);
+    if (detail.error) return json({error: detail.error}, 400);
     if (apiUser) {
       if (b.client_id != null && !cid) return json({error: "L’identifiant client doit être un UUID v4."}, 400);
       if (typeof b.activity_id !== "string" || !Number.isInteger(b.duration_minutes))
@@ -6526,14 +6569,19 @@ async function api(r, e, p, ctx = null, apiUser = null) {
     if (score.error) return json({error: score.error}, 400);
     const sessionType = await sessionTypeId(e, b, box.wod, w);
     if (sessionType.error) return json({error: sessionType.error}, 400);
+    const defaultFocus =
+      resultMovementIds(detail.value).length &&
+      (!Array.isArray(b.movement_ids) || !Array.isArray(b.catalog_movement_ids))
+        ? await detailedFocus(e.DB, detail.value, pid, w.id, isOther)
+        : null;
     const id = cid || uid(),
       checks = await movementCheckStatements(
         e,
         u.id,
         id,
         pid,
-        Array.isArray(b.movement_ids) ? b.movement_ids : [],
-        Array.isArray(b.catalog_movement_ids) ? b.catalog_movement_ids : [],
+        Array.isArray(b.movement_ids) ? b.movement_ids : defaultFocus?.movement_ids || [],
+        Array.isArray(b.catalog_movement_ids) ? b.catalog_movement_ids : defaultFocus?.catalog_movement_ids || [],
         isOther,
         w.id,
         Boolean(apiUser)
@@ -6542,7 +6590,7 @@ async function api(r, e, p, ctx = null, apiUser = null) {
     try {
       await e.DB.batch([
         e.DB.prepare(
-          "INSERT INTO training_sessions(id,program_id,wod_id,user_id,session_date,actual_comment,activity_id,duration_minutes,started_at,logged_at,box_wod_id,score_value,score_category_id,daily_wod_id,score_scaled,program_score_type,type_id,cardio_intensity) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
+          "INSERT INTO training_sessions(id,program_id,wod_id,user_id,session_date,actual_comment,activity_id,duration_minutes,started_at,logged_at,box_wod_id,score_value,score_category_id,daily_wod_id,score_scaled,program_score_type,type_id,cardio_intensity,detailed_result) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
         ).bind(
           id,
           pid,
@@ -6563,7 +6611,8 @@ async function api(r, e, p, ctx = null, apiUser = null) {
           daily.scaled,
           score.type,
           sessionType.id,
-          b.cardio_intensity ?? null
+          b.cardio_intensity ?? null,
+          detail.value ? JSON.stringify(detail.value) : null
         ),
         ...checks,
         ...sessionTagStatements(e, u.id, id, sessionTagIds(b, u.id) || []),
@@ -6581,13 +6630,16 @@ async function api(r, e, p, ctx = null, apiUser = null) {
   if (m && r.method === "PUT") {
     if (apiUser) return editApiSession(r, e, u.id, m[1], adminEmail);
     const previous = await e.DB.prepare(
-      "SELECT wod_id,program_score_type,score_value,edit_version,cardio_intensity FROM training_sessions WHERE id=? AND user_id=?"
+      "SELECT program_id,wod_id,program_score_type,score_value,edit_version,cardio_intensity,detailed_result FROM training_sessions WHERE id=? AND user_id=?"
     )
       .bind(m[1], u.id)
       .first();
     if (!previous) return json({error: "Séance introuvable."}, 404);
     const b = await r.json();
     if (!validCardioIntensity(b.cardio_intensity)) return invalidCardioIntensity();
+    const saved = storedSessionResult(previous.detailed_result),
+      detail = await validateSessionResult(e.DB, b.detailed_result, saved);
+    if (detail.error) return json({error: detail.error}, 400);
     const box = await sessionBoxWod(e, u.id, b, m[1]);
     if (box.error) return json({error: box.error}, box.status);
     const daily = await sessionDailyWod(e, u.id, b);
@@ -6640,14 +6692,35 @@ async function api(r, e, p, ctx = null, apiUser = null) {
     if (score.error) return json({error: score.error}, 400);
     const sessionType = await sessionTypeId(e, b, box.wod, w);
     if (sessionType.error) return json({error: sessionType.error}, 400);
-    const nextVersion = uid().replaceAll("-", "");
+    const nextVersion = uid().replaceAll("-", ""),
+      explicitProgram = Array.isArray(b.movement_ids),
+      explicitCatalog = Array.isArray(b.catalog_movement_ids),
+      derives =
+        detail.value !== undefined && (resultMovementIds(detail.value).length || resultMovementIds(saved).length);
+    const [storedProgram, storedCatalog, merge] = await Promise.all([
+      (derives || saved) && !explicitProgram
+        ? e.DB.prepare("SELECT movement_id FROM session_movement_checks WHERE session_id=?").bind(m[1]).all()
+        : null,
+      (derives || saved) && !explicitCatalog
+        ? e.DB.prepare("SELECT catalog_movement_id FROM session_catalog_movement_checks WHERE session_id=?")
+            .bind(m[1])
+            .all()
+        : null,
+      derives && (!explicitProgram || !explicitCatalog)
+        ? updatedDetailedFocus(e.DB, previous, saved, detail.value, b.program_id, wid, isOther)
+        : (_, stored) => stored,
+    ]);
     const checks = await movementCheckStatements(
       e,
       u.id,
       m[1],
       b.program_id,
-      Array.isArray(b.movement_ids) ? b.movement_ids : [],
-      Array.isArray(b.catalog_movement_ids) ? b.catalog_movement_ids : [],
+      explicitProgram
+        ? b.movement_ids
+        : merge("movement_ids", storedProgram?.results.map(row => row.movement_id) || []),
+      explicitCatalog
+        ? b.catalog_movement_ids
+        : merge("catalog_movement_ids", storedCatalog?.results.map(row => row.catalog_movement_id) || []),
       isOther,
       w.id,
       false,
@@ -6656,7 +6729,7 @@ async function api(r, e, p, ctx = null, apiUser = null) {
     const tagIds = sessionTagIds(b, u.id);
     const [updated] = await e.DB.batch([
       e.DB.prepare(
-        "UPDATE training_sessions SET program_id=?,wod_id=?,session_date=?,actual_comment=?,activity_id=?,duration_minutes=?,started_at=?,logged_at=?,box_wod_id=?,score_value=?,score_category_id=?,daily_wod_id=?,score_scaled=?,program_score_type=?,type_id=?,cardio_intensity=?,updated_at=CURRENT_TIMESTAMP,edit_version=? WHERE id=? AND user_id=? AND edit_version=?"
+        "UPDATE training_sessions SET program_id=?,wod_id=?,session_date=?,actual_comment=?,activity_id=?,duration_minutes=?,started_at=?,logged_at=?,box_wod_id=?,score_value=?,score_category_id=?,daily_wod_id=?,score_scaled=?,program_score_type=?,type_id=?,cardio_intensity=?,detailed_result=?,updated_at=CURRENT_TIMESTAMP,edit_version=? WHERE id=? AND user_id=? AND edit_version=?"
       ).bind(
         b.program_id,
         wid,
@@ -6676,6 +6749,7 @@ async function api(r, e, p, ctx = null, apiUser = null) {
         score.type,
         sessionType.id,
         b.cardio_intensity === undefined ? previous.cardio_intensity : b.cardio_intensity,
+        detail.value === undefined ? previous.detailed_result : detail.value && JSON.stringify(detail.value),
         nextVersion,
         m[1],
         u.id,

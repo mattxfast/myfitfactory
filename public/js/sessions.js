@@ -242,6 +242,7 @@ function openSessionDetail(id) {
   $("#sessiondetailbody").innerHTML =
     // Contenu réalisé, intensité, score et mouvements, chacun avec son libellé.
     (s.actual_comment ? part("Contenu de la séance :", s.actual_comment) : "") +
+      renderSavedSessionResults(s) +
       (s.cardio_intensity != null
         ? part("Intensité cardiovasculaire", CARDIO_INTENSITY_LABELS[s.cardio_intensity])
         : "") +

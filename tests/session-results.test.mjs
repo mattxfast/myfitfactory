@@ -1,0 +1,319 @@
+import {test, before, after} from "node:test";
+import assert from "node:assert/strict";
+import {startWorker, client, ADMIN_EMAIL, mondayOf, today, addDays} from "./helpers.mjs";
+import {summarizeSessionResult} from "../public/js/session-result-data.js";
+import {prefillSessionResult} from "../public/js/session-result-prefill.js";
+
+const reference = "2026-11-30",
+  date = today() < reference ? today() : reference;
+const monday = mondayOf(date),
+  end = addDays(monday, 6);
+const week = `/week-data?from=${monday}&to=${end}`;
+const names = {
+  snatch: "Snatch",
+  back: "Back Squat",
+  front: "Front Squat",
+  burpees: "Burpees",
+  bike: "Bike",
+  ski: "SkiErg",
+  muscle: "Bar Muscle-up",
+  butterfly: "Butterfly Pull-ups",
+  manual: "Développé strict",
+};
+const programFields = {name: "Hybride", start: monday, end};
+const moves = {},
+  checks = {};
+let worker, athlete, other, guest, token, program, wod, activity;
+const ok = async request => {
+  const response = await request;
+  assert.equal(response.status, 200, JSON.stringify(response.data));
+  return response.data;
+};
+const performed = (key, fields) => ({movement_id: moves[key], ...fields});
+const sets = pairs => pairs.map(([reps, load_kg]) => ({reps, load_kg}));
+const fixture = () => ({
+  version: 1,
+  blocks: [
+    {
+      type: "weightlifting",
+      movements: [
+        performed("snatch", {
+          sets: sets([
+            [3, 40],
+            [3, 40],
+            [3, 45],
+            [3, 45],
+            [3, 45],
+            [1, 50],
+            [1, 50],
+            [1, 50],
+          ]),
+        }),
+      ],
+    },
+    {
+      type: "strength",
+      movements: [
+        performed("front", {
+          replaces_movement_id: moves.back,
+          sets: sets([
+            [5, 60],
+            [5, 60],
+            [5, 60],
+            [5, 65],
+            [5, 65],
+            [3, 70],
+          ]),
+        }),
+      ],
+    },
+    {
+      type: "metcon",
+      format: "amrap",
+      duration_seconds: 720,
+      score: {rounds: 6},
+      movements: [
+        performed("burpees", {per_round: {reps: 10}}),
+        performed("ski", {replaces_movement_id: moves.bike, per_round: {calories: 10}}),
+        performed("butterfly", {replaces_movement_id: moves.muscle, per_round: {reps: 10}}),
+      ],
+    },
+  ],
+});
+const session = extra => ({
+  program_id: program,
+  wod_id: wod,
+  session_date: date,
+  activity_id: activity,
+  duration_minutes: 50,
+  ...extra,
+});
+const read = async id => (await ok(athlete.get(week))).sessions.find(row => row.id === id);
+const checked = async id =>
+  (await ok(athlete.get(week))).checks
+    .filter(row => row.session_id === id)
+    .map(row => row.movement_id)
+    .sort();
+const api = (method, path, body, version) =>
+  guest.call(method, path, body, {Authorization: `Bearer ${token}`, ...(version ? {"If-Match": `"${version}"`} : {})});
+
+before(async () => {
+  worker = await startWorker();
+  const admin = client(worker.base, "203.0.113.1");
+  [athlete, other, guest] = [2, 3, 4].map(n => client(worker.base, `203.0.113.${n}`));
+  for (const [actor, email] of [
+    [admin, ADMIN_EMAIL],
+    [athlete, "resultats@test.local"],
+    [other, "autre@test.local"],
+  ])
+    await ok(actor.post("/register", {email, password: "MotDePasse-Test-123"}));
+  activity = (await ok(athlete.get("/activities"))).activities[0].id;
+  ({id: program} = await ok(athlete.post("/programs", programFields)));
+  for (const [key, name] of Object.entries(names)) {
+    const method = ["snatch", "back", "front", "manual"].includes(key)
+      ? "force"
+      : ["bike", "ski"].includes(key)
+        ? "distance"
+        : "reps";
+    const category =
+      key === "snatch" ? "lift" : method === "force" ? "force" : method === "distance" ? "engine" : "gym";
+    moves[key] = (await ok(admin.post("/admin/movements", {name, measurement_method: method, category}))).id;
+  }
+  for (const name of ["snatch", "back", "front", "muscle", "butterfly", "manual"])
+    checks[name] = (await ok(athlete.post(`/programs/${program}/movements`, {catalog_movement_id: moves[name]}))).id;
+  ({id: wod} = await ok(
+    athlete.post(`/programs/${program}/wods`, {
+      name: "Hybride #1",
+      activity_id: activity,
+      duration_minutes: 50,
+      is_tracked: true,
+      catalog_movement_ids: [moves.snatch, moves.back, moves.muscle],
+    })
+  ));
+  await ok(
+    athlete.put(`/wods/${wod}/weekly-programming`, {
+      week_start: monday,
+      content: "Snatch, Back Squat, Bike et Bar Muscle-up",
+    })
+  );
+  for (const [rep_count, value] of [
+    [1, 60],
+    [3, 70],
+  ])
+    await ok(athlete.post("/prs", {movement_id: moves.snatch, value, rep_count, record_date: addDays(date, -1)}));
+  const issued = await athlete.call(
+    "POST",
+    "/api-keys",
+    {
+      name: "Résultats",
+      expires_on: addDays(today(), 7),
+      permissions: ["coaching:read", "workouts:read", "workouts:write"],
+    },
+    {Origin: worker.base}
+  );
+  assert.equal(issued.status, 201, JSON.stringify(issued.data));
+  token = issued.data.token;
+});
+after(() => worker?.stop());
+
+test("Hybride #1 : volumes, remplacements, Focus, prévisionnel inchangé et lecture coach", async () => {
+  const {id} = await ok(
+    athlete.post(
+      "/sessions",
+      session({detailed_result: fixture(), cardio_intensity: 3, actual_comment: "Séance adaptée"})
+    )
+  );
+  const saved = await read(id),
+    summary = saved.detailed_result_summary;
+  const measures = Object.fromEntries(summary.movements.map(m => [m.movement_id, m]));
+  assert.deepEqual(
+    [
+      measures[moves.snatch].sets,
+      measures[moves.snatch].reps,
+      measures[moves.snatch].tonnage_kg,
+      measures[moves.snatch].relative_1rm_pct,
+    ],
+    [8, 18, 795, 83.33]
+  );
+  assert.deepEqual(
+    [measures[moves.front].sets, measures[moves.front].reps, measures[moves.front].tonnage_kg],
+    [6, 28, 1760]
+  );
+  assert.deepEqual(
+    [
+      measures[moves.burpees].reps,
+      measures[moves.ski].calories,
+      measures[moves.butterfly].reps,
+      summary.total_tonnage_kg,
+    ],
+    [60, 60, 60, 2555]
+  );
+  assert.equal(measures[moves.front].relative_1rm_pct, null);
+  assert.equal(saved.detailed_result.blocks[1].movements[0].replaced_movement_name, names.back);
+  assert.equal(saved.detailed_result.blocks[0].movements[0].rpe, undefined);
+  assert.equal(saved.detailed_result.blocks[0].movements[0].technique, undefined);
+  assert.equal(saved.detailed_result.feeling, undefined);
+  assert.deepEqual(await checked(id), [checks.snatch, checks.front, checks.butterfly].sort());
+  const context = await ok(api("GET", `/coaching-context?date=${date}&program_id=${program}`));
+  assert.equal(context.week.completed_sessions.find(s => s.id === id).detailed_result_summary.total_tonnage_kg, 2555);
+  assert.equal(context.recent.sessions.find(s => s.id === id).actual_comment, "Séance adaptée");
+  assert.equal(context.week.intense_cardio_exposures, 1);
+  assert.match(JSON.stringify(context.programs), /Snatch, Back Squat, Bike et Bar Muscle-up/);
+  assert.equal((await ok(athlete.get("/prs"))).records.length, 2);
+  assert.equal(
+    (await ok(other.get(week))).sessions.some(s => s.id === id),
+    false
+  );
+  assert.equal((await other.put(`/sessions/${id}`, session({detailed_result: null}))).status, 404);
+});
+
+test("Séance ancienne, résultat partiel, zéros, édition concurrente et choix manuels", async () => {
+  const {id} = await ok(athlete.post("/sessions", session()));
+  const path = `/sessions/${id}`;
+  assert.equal((await read(id)).detailed_result, null);
+  const detailed_result = {
+    blocks: [
+      {
+        type: "strength",
+        movements: [performed("front", {sets: [{reps: 0, load_kg: 0}, {load_kg: 60}]}), performed("manual", {})],
+      },
+    ],
+    feeling: {pain: "none", effort: "easy"},
+    focus_overrides: {movement_ids: {[checks.manual]: true}},
+  };
+  await ok(athlete.put(path, session({detailed_result, movement_ids: [checks.manual, checks.front]})));
+  const first = await read(id);
+  assert.equal(first.detailed_result_summary.total_tonnage_kg, 0);
+  assert.equal(first.detailed_result_summary.movements[0].max_load_kg, 60);
+  assert.equal(first.detailed_result_summary.movements[1].reps, null);
+  const {edit_version} = await ok(api("PUT", path, {actual_comment: "Ancien client"}, first.edit_version));
+  assert.deepEqual((await read(id)).detailed_result, first.detailed_result);
+  assert.equal((await api("PUT", path, {detailed_result: null}, first.edit_version)).status, 412);
+  const next = await ok(
+    api(
+      "PUT",
+      path,
+      {detailed_result: {blocks: [{type: "strength", movements: [performed("snatch", {})]}]}},
+      edit_version
+    )
+  );
+  assert.deepEqual(await checked(id), [checks.manual, checks.snatch].sort());
+  await ok(api("PUT", path, {detailed_result: null}, next.edit_version));
+  assert.equal((await read(id)).detailed_result, null);
+  assert.deepEqual(await checked(id), [checks.manual]);
+  await ok(athlete.del(path));
+  assert.equal(await read(id), undefined);
+  assert.deepEqual(await checked(id), []);
+});
+
+test("Validation des formats et des champs serveur et changement de Metcon sur la même séance", async () => {
+  const wrap = block => ({detailed_result: {blocks: [block]}});
+  for (const block of [
+    {type: "metcon", format: "for_time", score: {time_seconds: 300, progress_reps: 15}},
+    {type: "metcon", format: "for_time", time_cap_seconds: 300, score: {time_seconds: 301}},
+    {type: "metcon", format: "emom", duration_seconds: 180, score: {validated_minutes: 4}},
+    {
+      type: "metcon",
+      format: "amrap",
+      score: {rounds: 6, extra_reps: 10},
+      movements: [performed("burpees", {per_round: {reps: 10}})],
+    },
+    {type: "strength", movements: [performed("front", {sets: [{reps: "3"}]})]},
+    {type: "engine", movements: [performed("ski", {sets: [{load_kg: 1}]})]},
+    {type: "gymnastics", movements: [performed("muscle", {sets: [{reps: 3, unbroken_reps: 4}]})]},
+    {type: "strength", movements: [{movement_id: "inexistant"}]},
+  ])
+    assert.equal((await athlete.post("/sessions", session(wrap(block)))).status, 400, JSON.stringify(block));
+  const valid = [
+    {type: "metcon", format: "for_time", score: {progress_reps: 0}},
+    {
+      type: "metcon",
+      format: "emom",
+      duration_seconds: 180,
+      score: {validated_minutes: 3},
+      movements: [performed("front", {sets: [{reps: 5, load_kg: 20}]})],
+    },
+    {type: "engine", movements: [performed("ski", {sets: [{duration_seconds: 60, calories: 10, distance_m: 150}]})]},
+    {type: "gymnastics", movements: [performed("muscle", {sets: [{reps: 3, unbroken_reps: 3, load_kg: 5}]})]},
+    {type: "team", score: {team_value: 12, team_unit: "rounds", individual_contribution: "Deux tours"}},
+  ];
+  const {id} = await ok(athlete.post("/sessions", session(wrap(valid[0]))));
+  for (const [i, block] of valid.entries()) {
+    if (i) await ok(athlete.put(`/sessions/${id}`, session(wrap(block))));
+    assert.equal((await read(id)).detailed_result.blocks[0].type, block.type);
+  }
+});
+
+test("Préremplissage conservateur et répartition d’un AMRAP confirmé", () => {
+  const source = {
+    blocks: [
+      {type: "force", text: "5 × 3 · 14 min\n• Snatch @ 50 kg\n• mouvement incomplet"},
+      {type: "metcon", text: "AMRAP 12 min\n• 10 Burpees\n• 10 cal SkiErg"},
+    ],
+  };
+  const catalog = [
+    {id: "s", name: "Snatch", category: "lift", measurement_method: "load"},
+    {id: "b", name: "Burpees", measurement_method: "reps"},
+    {id: "ski", name: "SkiErg", measurement_method: "distance"},
+  ];
+  const blocks = prefillSessionResult(source, catalog);
+  assert.deepEqual(
+    blocks.map(b => b.confirmed),
+    [false, false]
+  );
+  assert.equal(blocks[0].type, "weightlifting");
+  assert.deepEqual(
+    blocks[0].movements[0].sets,
+    Array.from({length: 5}, () => ({reps: 3, load_kg: 50}))
+  );
+  assert.equal(blocks[1].duration_seconds, 720);
+  assert.deepEqual(blocks[1].score, {});
+  const amrap = blocks[1];
+  amrap.score = {rounds: 6, extra_reps: 12};
+  const summary = summarizeSessionResult({blocks: [amrap]});
+  assert.deepEqual(
+    [summary.movements[0].reps, summary.movements[1].calories, summary.blocks[0].scored_units],
+    [70, 62, 132]
+  );
+  assert.deepEqual(prefillSessionResult({content: "Essayer environ 10 Burpees si possible"}, catalog), []);
+});

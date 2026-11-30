@@ -179,6 +179,7 @@ const FFOffline = (() => {
             {
               ...(previous || {}),
               ...body,
+              ...(Object.hasOwn(body, "detailed_result") ? {detailed_result_summary: null} : {}),
               id,
               logged_at: op.at,
               pending: op.synced ? 0 : 1,
