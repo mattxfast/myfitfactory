@@ -306,7 +306,16 @@ test("Préremplissage conservateur et répartition d’un AMRAP confirmé", () =
     blocks[0].movements[0].sets,
     Array.from({length: 5}, () => ({reps: 3, load_kg: 50}))
   );
-  assert.equal(blocks[1].duration_seconds, 720);
+  assert.equal(blocks[1].format, "amrap");
+  assert.ok(blocks.every(block => !Object.hasOwn(block, "duration_seconds") && !Object.hasOwn(block, "label")));
+  const [forTime] = prefillSessionResult(
+    {blocks: [{type: "metcon", label: "Circuit A", duree_min: 8, text: "For Time · Time cap 8 min"}]},
+    catalog
+  );
+  assert.equal(forTime.format, "for_time");
+  assert.equal(forTime.time_cap_seconds, 480);
+  assert.equal(forTime.duration_seconds, undefined);
+  assert.equal(forTime.label, undefined);
   assert.deepEqual(blocks[1].score, {});
   const amrap = blocks[1];
   amrap.score = {rounds: 6, extra_reps: 12};

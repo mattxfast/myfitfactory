@@ -29,18 +29,14 @@ function blockOptions(part) {
   const formatLine = normalize(part.format || String(part.text || "").split("\n")[0]),
     type = Object.hasOwn(blockTypes, normalize(part.type)) ? blockTypes[normalize(part.type)] : null;
   if (!type) return null;
-  const amrap = /^amrap\b(?:\s+(\d+)\s*min\b)?/.exec(formatLine),
-    emom = /^emom\b(?:\s+(\d+)\s*min\b)?/.exec(formatLine),
+  const amrap = /^amrap\b/.test(formatLine),
+    emom = /^emom\b/.test(formatLine),
     forTime = /^for time\b/.test(formatLine),
     cap = /\b(?:time cap|cap)\s*[:=]?\s*(\d+)\s*min\b/.exec(formatLine),
-    mins = /(?:^|·)\s*(\d+)\s*min\s*(?:·|$)/.exec(formatLine),
-    duration = part.duree_min ?? Number(amrap?.[1] || emom?.[1] || mins?.[1]),
     timeCap = part.time_cap_min ?? Number(cap?.[1]);
   return {
     type,
-    label: String(part.label || "").slice(0, 100),
     format: amrap ? "amrap" : emom ? "emom" : forTime ? "for_time" : "",
-    duration_seconds: Number.isInteger(duration) && duration > 0 && duration <= 1440 ? duration * 60 : null,
     time_cap_seconds: Number.isInteger(timeCap) && timeCap > 0 && timeCap <= 1440 ? timeCap * 60 : null,
   };
 }

@@ -5086,7 +5086,6 @@ button:active:not(:disabled) {
   margin: 0;
 }
 .session-result-saved p,
-.session-result-measure,
 .session-result-saved ol {
   margin: 5px 0;
 }

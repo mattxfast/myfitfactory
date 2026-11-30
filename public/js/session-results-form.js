@@ -58,16 +58,9 @@ function sessionResultSource() {
     }
   }
   if (blocks && !Array.isArray(blocks)) {
-    const labels = {
-      warmup: "Échauffement",
-      technique: "Technique",
-      strength: "Force",
-      metcon: "Metcon",
-      finisher: "Finisher",
-    };
-    blocks = Object.entries(labels)
-      .filter(([key]) => typeof blocks[key] === "string" && blocks[key].trim())
-      .map(([type, label]) => ({type, label, text: blocks[type]}));
+    blocks = ["warmup", "technique", "strength", "metcon", "finisher"]
+      .filter(type => typeof blocks[type] === "string" && blocks[type].trim())
+      .map(type => ({type, text: blocks[type]}));
   }
   return {
     key: `${form.wod_id.value}:${form.session_date.value}:${source?.edit_version || source?.updated_at || ""}`,
@@ -218,8 +211,8 @@ function resultNumber(group, key, config, value, label = config.label) {
 }
 const resultAction = (action, title, text, extra = "") =>
   `<button type="button" class="smallbtn" data-result-action="${action}" aria-label="${esc(title)}"${extra}>${esc(text)}</button>`;
-function resultMinutes(key, label, seconds) {
-  return `<label>${esc(label)}${resultNumber("minutes", key, {label, max: 1440, min: 0.01, step: "any"}, seconds == null ? null : Number((seconds / 60).toFixed(4)))}</label>`;
+function resultTimeCap(seconds) {
+  return `<label>Time cap (min)${resultNumber("minutes", "time_cap_seconds", {label: "Time cap (min)", max: 1440, min: 0.01, step: "any"}, seconds == null ? null : Number((seconds / 60).toFixed(4)))}</label>`;
 }
 const resultSelect = (group, key, label, options, current, placeholder) =>
   `<label>${esc(label)}<select data-result-group="${group}" data-result-field="${key}">${resultOptions(options, current, placeholder)}</select></label>`;
@@ -258,12 +251,9 @@ function renderSessionResultEditor() {
         const scoreFields = resultScoreFields(block),
           formatted = ["metcon", "engine", "team", "other"].includes(block.type) || block.format;
         return `<section class="session-result-card" data-result-block="${index}">
-        <div class="session-result-head"><b>${esc(block.label || RESULT_TYPES[block.type])}</b>${resultAction("remove-block", "Supprimer le bloc " + (index + 1), "×")}</div>
+        <div class="session-result-head">${resultSelect("block", "type", "Type de bloc", RESULT_TYPES, block.type, "Choisir un type")}${resultAction("remove-block", "Supprimer le bloc " + (index + 1), "×")}</div>
         <label class="movement-check"><input type="checkbox" data-result-group="block" data-result-field="confirmed" ${block.confirmed ? "checked" : ""}> Bloc réalisé</label>
-        <div class="session-result-grid">${resultSelect("block", "type", "Type de bloc", RESULT_TYPES, block.type, "Choisir un type")}${resultText("block", "label", "Nom du bloc", block.label, 100)}
-          ${formatted ? resultSelect("block", "format", "Format", RESULT_FORMATS, block.format) : ""}</div>
-        ${formatted || block.duration_seconds != null ? `<div class="session-result-grid">${resultMinutes("duration_seconds", "Durée (min)", block.duration_seconds)}${block.format === "for_time" ? resultMinutes("time_cap_seconds", "Time cap (min)", block.time_cap_seconds) : ""}</div>` : ""}
-        <div class="session-result-grid">${scoreFields.map(key => `<label>${SCORE_FIELDS[key].label}${resultNumber("score", key, SCORE_FIELDS[key], block.score[key])}</label>`).join("")}${block.type === "team" ? resultSelect("score", "team_unit", "Unité du score collectif", TEAM_UNITS, block.score.team_unit) + resultText("score", "individual_contribution", "Contribution individuelle", block.score.individual_contribution, 500) : ""}</div>
+        ${formatted ? `<div class="session-result-grid">${resultSelect("block", "format", "Format", RESULT_FORMATS, block.format)}${block.format === "for_time" ? resultTimeCap(block.time_cap_seconds) : ""}${scoreFields.map(key => `<label>${SCORE_FIELDS[key].label}${resultNumber("score", key, SCORE_FIELDS[key], block.score[key])}</label>`).join("")}${block.type === "team" ? resultSelect("score", "team_unit", "Unité du score collectif", TEAM_UNITS, block.score.team_unit) + resultText("score", "individual_contribution", "Contribution individuelle", block.score.individual_contribution, 500) : ""}</div>` : ""}
         ${block.movements.map((move, m) => renderSessionResultMovement(block, move, m)).join("")}
         ${resultAction("add-movement", "Ajouter un mouvement au bloc " + (index + 1), "＋ Mouvement")}
       </section>`;
@@ -271,11 +261,11 @@ function renderSessionResultEditor() {
       .join("") +
     `<div class="session-result-actions">${resultAction("add-block", "Ajouter un bloc", "＋ Bloc", blocks.length >= RESULT_LIMITS.blocks ? " disabled" : "")}${pending && blocks.filter(b => !b.confirmed).length > 1 ? resultAction("confirm-all", "Confirmer tous les blocs affichés", "Confirmer les blocs") : ""}</div>
     <div class="session-result-feeling"><h4>Ressenti global</h4><div class="session-result-grid">${resultSelect("feeling", "effort", "Ressenti", RESULT_EFFORTS, feeling.effort)}${resultSelect("feeling", "pain", "Douleur inhabituelle", RESULT_PAIN, feeling.pain)}${resultText("feeling", "pain_location", "Localisation de la douleur", feeling.pain_location, 240)}</div><label>Commentaire complémentaire<textarea maxlength="1500" rows="2" data-result-group="feeling" data-result-field="comment">${esc(feeling.comment || "")}</textarea></label></div>`;
-  updateSessionResultMeasures();
+  updateSessionResultCount();
 }
 
 function renderSessionResultMovement(block, move, index) {
-  const {SET_FIELDS, RESULT_TECHNIQUE, resultRoundFields, resultSetFields} = resultData,
+  const {SET_FIELDS, resultRoundFields, resultSetFields} = resultData,
     entry = movementCatalog.find(m => m.id === move.movement_id) || move,
     title = move.movement_name || "",
     fields = resultSetFields(block.type, entry),
@@ -298,9 +288,7 @@ function renderSessionResultMovement(block, move, index) {
               .join("")}</tbody></table></div>`
           : ""
       }
-      ${resultAction("add-set", block.type === "engine" ? "Ajouter un effort" : "Ajouter une série", block.type === "engine" ? "＋ Effort" : "＋ Série")}
-      <div class="session-result-grid">${["strength", "weightlifting"].includes(block.type) || entry.category === "lift" ? `<label>RPE de la dernière série${resultNumber("move", "rpe", {label: "RPE de la dernière série", min: 1, max: 10, step: 0.5}, move.rpe)}</label>` : ""}${block.type === "weightlifting" || entry.category === "lift" ? resultSelect("move", "technique", "Qualité technique", RESULT_TECHNIQUE, move.technique) : ""}</div>
-      <p class="hint session-result-measure" data-result-measure></p>`
+      ${resultAction("add-set", block.type === "engine" ? "Ajouter un effort" : "Ajouter une série", block.type === "engine" ? "＋ Effort" : "＋ Série")}`
         : ""
     }
   </section>`;
@@ -387,7 +375,6 @@ function updateSessionResultField(input) {
       block,
       minutes: block,
       score: block?.score,
-      move,
       per_round: move && (move.per_round ||= {}),
       set: move?.sets[setIndex],
       feeling: state.feeling,
@@ -409,7 +396,6 @@ function updateSessionResultField(input) {
 sessionResultEditor.oninput = event => {
   if (event.target.tagName === "SELECT" || event.target.type === "checkbox") return;
   updateSessionResultField(event.target);
-  updateSessionResultMeasures();
 };
 
 sessionResultEditor.onchange = event => {
@@ -465,7 +451,7 @@ sessionResultEditor.onchange = event => {
   }
   applySessionResultFocus();
   syncSessionMovementCount();
-  updateSessionResultMeasures();
+  updateSessionResultCount();
 };
 const keepResultFields = (object, keys) =>
   Object.fromEntries(Object.entries(object || {}).filter(([key]) => keys.includes(key)));
@@ -489,21 +475,6 @@ function formatSessionResultMeasure(m) {
     )
     .join(" · ");
 }
-function updateSessionResultMeasures() {
-  updateSessionResultCount();
-  if (!resultData || !sessionResultState) return;
-  const oneRms = resultData.sessionResultOneRms(prRecords, $("#sessionform").elements.session_date.value || today());
-  sessionResultEditor.querySelectorAll("[data-result-block]").forEach(node => {
-    const block = serializeResultBlock(sessionResultState.blocks[node.dataset.resultBlock]),
-      metrics = block ? resultData.summarizeSessionResult({blocks: [block]}, oneRms).blocks[0].movements : [];
-    let movementIndex = 0;
-    node.querySelectorAll("[data-result-move]").forEach(row => {
-      const output = row.querySelector("[data-result-measure]");
-      if (output) output.textContent = formatSessionResultMeasure(metrics[movementIndex++]);
-    });
-  });
-}
-
 function renderSavedSessionResults(session) {
   const result = session.detailed_result;
   if (!result || !resultData) return "";
@@ -536,8 +507,8 @@ function renderSavedSessionResults(session) {
       (
         block,
         i
-      ) => `<section class="session-result-card"><h4>${esc(block.label || RESULT_TYPES[block.type])}${block.format ? " · " + esc(RESULT_FORMATS[block.format]) : ""}</h4>
-  ${block.duration_seconds || block.time_cap_seconds ? `<p>${esc([block.duration_seconds ? formatFixedDuration(block.duration_seconds) : "", block.time_cap_seconds ? "Time cap " + formatFixedDuration(block.time_cap_seconds) : ""].filter(Boolean).join(" · "))}</p>` : ""}
+      ) => `<section class="session-result-card"><h4>${esc(RESULT_TYPES[block.type])}${block.format ? " · " + esc(RESULT_FORMATS[block.format]) : ""}</h4>
+  ${block.time_cap_seconds ? `<p>Time cap ${esc(formatFixedDuration(block.time_cap_seconds))}</p>` : ""}
   ${block.score ? `<p>${esc(format(SCORE_FIELDS, block.score))}${block.score.team_unit ? " · " + esc(TEAM_UNITS[block.score.team_unit]) : ""}${summary.blocks[i].scored_units != null ? " · " + esc(summary.blocks[i].scored_units) + " unités au total" : ""}</p>${block.score.individual_contribution ? `<p>Contribution individuelle · ${esc(block.score.individual_contribution)}</p>` : ""}` : ""}
   ${block.movements
     .map(
