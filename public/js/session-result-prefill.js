@@ -10,6 +10,7 @@ const blockTypes = {
   force: "strength",
   strength: "strength",
   halterophilie: "weightlifting",
+  haltero: "weightlifting",
   weightlifting: "weightlifting",
   gymnastique: "gymnastics",
   gymnastics: "gymnastics",
@@ -20,14 +21,37 @@ const blockTypes = {
   echauffement: "other",
   warmup: "other",
   technique: "other",
+  "travail technique": "other",
   skill: "other",
   finisher: "other",
   retour_au_calme: "other",
 };
 const number = value => Number(value.replace(",", "."));
+function textBlocks(content) {
+  const blocks = [];
+  for (const line of String(content || "").split(/\r?\n/)) {
+    const heading = line
+      .trim()
+      .replace(/^#{1,6}\s+/, "")
+      .replace(/^[\p{Emoji}\uFE0F\s]+(?=\p{L})/u, "");
+    const [title, details] = heading.split(/\s+[—–]\s+|:\s+/, 2);
+    const type = normalize(title)
+      .replace(/^bloc\s+/, "")
+      .replace(/\s*:\s*$/, "");
+    if (Object.hasOwn(blockTypes, type)) {
+      blocks.push({type, lines: details ? [details] : []});
+    } else if (blocks.length) {
+      blocks.at(-1).lines.push(line);
+    }
+  }
+  return blocks.map(({type, lines}) => ({type, text: lines.join("\n").trim()}));
+}
 function blockOptions(part) {
   const formatLine = normalize(part.format || String(part.text || "").split("\n")[0]),
-    type = Object.hasOwn(blockTypes, normalize(part.type)) ? blockTypes[normalize(part.type)] : null;
+    key = normalize(part.type),
+    title = normalize(part.label),
+    type =
+      blockTypes[title] === "weightlifting" ? "weightlifting" : Object.hasOwn(blockTypes, key) ? blockTypes[key] : null;
   if (!type) return null;
   const amrap = /^amrap\b/.test(formatLine),
     emom = /^emom\b/.test(formatLine),
@@ -98,8 +122,11 @@ export function prefillSessionResult(source, catalog) {
   let remaining = RESULT_LIMITS.movements,
     setsRemaining = RESULT_LIMITS.sets;
   const blocks = [];
-  for (const part of (Array.isArray(source.blocks) ? source.blocks : []).slice(0, RESULT_LIMITS.blocks)) {
-    if (!part) continue;
+  const planned = Array.isArray(source.blocks) && source.blocks.length ? source.blocks : textBlocks(source.content);
+  for (const part of planned) {
+    if (blocks.length >= RESULT_LIMITS.blocks) break;
+    if (!part || !(part.text?.trim() || part.description?.trim() || part.format?.trim() || part.mouvements?.length))
+      continue;
     const options = blockOptions(part);
     if (!options) continue;
     if (options.type === "metcon") {
@@ -120,42 +147,25 @@ export function prefillSessionResult(source, catalog) {
     const known = candidates
       .map(c => ({candidate: c, entry: byId.get(c.id) || byName.get(c.name)}))
       .filter(c => c.entry);
-    if (["strength", "other"].includes(options.type) && known.length && known.every(c => c.entry.category === "lift"))
-      options.type = "weightlifting";
-    const movements = known.slice(0, remaining).map(({candidate, entry}) => {
-      const move = makeMove(entry, candidate.reps, candidate.charge, options);
+    const groups = new Map();
+    const scheme = normalize(part.format || String(part.text || "").split("\n")[0])
+      .split("·")[0]
+      .trim();
+    for (const {candidate, entry} of known.slice(0, remaining)) {
+      const type = options.type === "strength" && entry.category === "lift" ? "weightlifting" : options.type;
+      const reps = candidate.reps || (known.length === 1 && /^\d+\s*[x×]\s*\d+$/.test(scheme) ? scheme : "");
+      const move = makeMove(entry, reps, candidate.charge, {...options, type});
       move.sets = move.sets.slice(0, setsRemaining);
       setsRemaining -= move.sets.length;
-      return move;
-    });
-    remaining -= movements.length;
-    // Pour un mouvement unique, une prescription globale N × reps permet aussi de préparer les séries.
-    if (
-      (options.type === "strength" || options.type === "weightlifting") &&
-      movements.length === 1 &&
-      known[0] &&
-      !known[0].candidate.reps
-    ) {
-      const scheme = normalize(part.format || String(part.text || "").split("\n")[0])
-        .split("·")[0]
-        .trim();
-      if (/^\d+\s*[x×]\s*\d+$/.test(scheme)) {
-        const previous = movements[0];
-        setsRemaining += previous.sets.length;
-        movements[0] = makeMove(known[0].entry, scheme, known[0].candidate.charge, options);
-        movements[0].sets = movements[0].sets.slice(0, setsRemaining);
-        setsRemaining -= movements[0].sets.length;
-      }
+      remaining--;
+      if (!groups.has(type)) groups.set(type, []);
+      groups.get(type).push(move);
     }
-    blocks.push({...options, confirmed: false, movements, score: {}});
-  }
-  if (!blocks.length && source.movementIds?.length) {
-    const movements = [...new Set(source.movementIds)]
-      .map(id => byId.get(id))
-      .filter(Boolean)
-      .slice(0, RESULT_LIMITS.movements)
-      .map(entry => makeMove(entry, "", null, {type: "other"}));
-    if (movements.length) blocks.push({type: "other", confirmed: false, score: {}, movements});
+    if (!groups.size) groups.set(options.type, []);
+    for (const [type, movements] of groups) {
+      if (blocks.length >= RESULT_LIMITS.blocks) break;
+      blocks.push({...options, type, confirmed: false, movements, score: {}});
+    }
   }
   return blocks;
 }

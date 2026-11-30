@@ -340,4 +340,34 @@ test("Préremplissage conservateur et répartition d’un AMRAP confirmé", () =
     [70, 62, 132]
   );
   assert.deepEqual(prefillSessionResult({content: "Essayer environ 10 Burpees si possible"}, catalog), []);
+  assert.deepEqual(prefillSessionResult({content: "Séance libre", movementIds: ["s"]}, catalog), []);
+  const hybrid = prefillSessionResult(
+    {
+      blocks: [
+        {type: "echauffement", text: " "},
+        {type: "force", text: "• 3 × 2 Snatch @ 45 kg\n• 4 × 5 Back Squat @ 60 kg"},
+        {type: "metcon", text: "AMRAP 12 min"},
+      ],
+    },
+    [...catalog, {id: "sq", name: "Back Squat", category: "force", measurement_method: "force"}]
+  );
+  assert.deepEqual(
+    hybrid.map(b => b.type),
+    ["weightlifting", "strength", "metcon"]
+  );
+  assert.deepEqual(hybrid[0].movements[0].sets, Array(3).fill({reps: 2, load_kg: 45}));
+  assert.deepEqual(hybrid[1].movements[0].sets, Array(4).fill({reps: 5, load_kg: 60}));
+  const manual = prefillSessionResult(
+    {
+      content:
+        "WOD Hybride #1\n### Haltérophilie\n• 5 × 2 Snatch @ 45 kg\nForce :\nSquat\n⚡ METCON — For Time\nFinisher :",
+    },
+    catalog
+  );
+  assert.deepEqual(
+    manual.map(b => b.type),
+    ["weightlifting", "strength", "metcon"]
+  );
+  assert.equal(manual[0].movements[0].sets.length, 5);
+  assert.equal(manual[2].format, "for_time");
 });

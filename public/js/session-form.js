@@ -251,8 +251,30 @@ function fitSessionNote() {
   field.style.height = "";
   if (document.activeElement === field) field.style.height = Math.min(field.scrollHeight + 2, 300) + "px";
 }
-$("#sessionform").elements.actual_comment.addEventListener("input", fitSessionNote);
-$("#sessionform").elements.actual_comment.addEventListener("focus", fitSessionNote);
+const sessionNote = $("#sessionform").elements.actual_comment;
+let sessionNotePointer = null;
+sessionNote.addEventListener("input", fitSessionNote);
+sessionNote.addEventListener("focus", fitSessionNote);
+document.addEventListener(
+  "pointerdown",
+  event => {
+    if (document.activeElement === sessionNote && event.target !== sessionNote) sessionNotePointer = event.pointerId;
+  },
+  true
+);
+function finishSessionNotePointer(event) {
+  if (event.pointerId !== sessionNotePointer) return;
+  sessionNotePointer = null;
+  // Laisse le clic atteindre le contrôle avant de déplacer le reste du formulaire.
+  requestAnimationFrame(() => {
+    if (document.activeElement !== sessionNote) sessionNote.style.height = "";
+  });
+}
+document.addEventListener("pointerup", finishSessionNotePointer, true);
+document.addEventListener("pointercancel", finishSessionNotePointer, true);
+sessionNote.addEventListener("blur", () => {
+  if (sessionNotePointer === null) sessionNote.style.height = "";
+});
 $("#sessionform").elements.wod_id.onchange = e => {
   const w = (wodsByProgram[$("#sessionform").elements.program_id.value] || []).find(x => x.id === e.target.value);
   if (w) {
@@ -427,6 +449,7 @@ function openSession(s = null, presetWodId = "") {
   f.elements.session_id.value = s?.id || "";
   f.elements.cardio_intensity.value = String(s?.cardio_intensity ?? "");
   f.elements.actual_comment.value = s?.actual_comment || "";
+  f.elements.actual_comment.style.height = "";
   f.elements.actual_comment.dataset.plannedDefault = "";
   const weekEnd = addDays(selectedWeekStart, 6),
     defaultDate = selectedWeekStart > today() ? today() : weekEnd < today() ? weekEnd : today(),
