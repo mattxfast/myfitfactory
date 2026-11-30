@@ -111,15 +111,17 @@ test("progression : depuis la première séance, régularité, répartition et m
 });
 
 test("bilan mensuel : mois disponibles, bilan d'un mois, commentaire du coach", async () => {
-  const month = today().slice(0, 7),
-    list = (await alice.get("/monthly-reports")).data;
+  const date = today(),
+    month = date.slice(0, 7);
+  assert.equal((await session(date, [])).status, 200);
+  const list = (await alice.get("/monthly-reports")).data;
   assert.equal(list.current, month);
   assert.ok(list.months.some(m => m.month === month && m.sessions >= 1));
   assert.equal((await alice.get("/monthly-report?month=2026-13")).status, 400);
   assert.equal((await alice.get("/monthly-report?month=2999-01")).status, 400);
   const report = (await alice.get("/monthly-report?month=" + month)).data;
   assert.equal(report.month, month);
-  assert.equal(report.complete, false, "mois en cours");
+  assert.equal(report.complete, addDays(date, 1).slice(0, 7) !== month, "le mois est complet le dernier jour");
   assert.ok(report.total >= 1);
   assert.equal(typeof report.prev_total, "number");
   assert.ok(Array.isArray(report.to_resume) && Array.isArray(report.prs) && Array.isArray(report.benchmarks));
