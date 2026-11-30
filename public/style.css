@@ -5168,17 +5168,11 @@ button:active:not(:disabled) {
 .session-result-table .session-result-set-actions .smallbtn + .smallbtn {
   margin-inline-start: 3px;
 }
-.cardio-field {
-  min-inline-size: 0;
-}
-.cardio-field legend {
-  padding: 0 4px;
-  font: 700 14px Manrope;
-}
 .cardio-choices {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
+  margin-top: 10px;
 }
 .form-block .cardio-choices label {
   position: relative;
