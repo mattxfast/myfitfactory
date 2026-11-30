@@ -32,12 +32,9 @@ Prochain numéro libre : **83**
 
 - [x] **9.** Graphiques de progression : séances par semaine, répartition par WOD et par mouvement, régularité. Page PR, rubrique Progression (depuis la semaine de la première séance enregistrée). — fait le 21/11/2026 (`8ec7539`)
 - [x] **10.** Score des WOD de la programmation (temps, tours, charge) avec historique personnel par WOD. — fait le 22/11/2026 (`920628b`)
-- [ ] **11.** Objectifs : nombre de séances par semaine ou PR cible, avec une jauge. *Pas maintenant.*
-- [ ] **12.** Calculateur de charges : pourcentages des PR (WOD « à 75 % du 1RM »).
-- [ ] **13.** Rappeler le dernier commentaire laissé sur le même WOD au moment d'enregistrer une séance.
 - [x] **14.** WOD du jour : WOD de référence tirés au hasard (Fran, Cindy, Murph…), sans IA, gratuits et hors ligne. Résultats suivis dans la page PR (rubrique Benchmarks). — fait le 21/11/2026 (`1127792`)
 - [ ] **15.** Coach virtuel : case à cocher à la création d'un programme, avec le nombre de WOD par semaine. La première semaine est générée tout de suite, puis chaque semaine suivante automatiquement à l'ouverture de l'app (dès le dimanche), en s'appuyant sur les séances réellement faites et les PR ; bouton pour tout générer d'un coup si on préfère. Semaine équilibrée (force, gym, haltéro, engine), avec l'idée 16. *Remplace le mode « Mon coach » ; Matt : option retenue le 22/11/2026.*
-- [ ] **16.** WOD du jour : privilégier les mouvements peu travaillés ces dernières semaines.
+- [x] **16.** WOD personnel généré par IA : privilégier les mouvements peu cochés dans les séances des 14 derniers jours, selon le matériel, le niveau et les contraintes. — fait le 30/11/2026 (`7e1147a`)
 - [ ] **18.** Affichage dynamique sur un écran dans la box (WOD du jour, scores, anniversaires, mot du jour, événements) : voir le détail plus bas.
 - [x] **31.** Score de fitness de l'athlète (0–100) : régularité, force (PR rapportés au poids de corps), gym, engine, polyvalence, progression ; radar par pilier et score global, calculé à partir des données déjà saisies (profil à compléter : poids, sexe, année de naissance, facultatifs). — fait le 20/11/2026 (page PR)
 - [x] **32.** PR Engine en « temps sur une distance » ou « distance dans un temps » (allure au km / au 500 m, historique, courbe) et pilier Engine du score de forme. — fait le 20/11/2026
@@ -54,7 +51,6 @@ Prochain numéro libre : **83**
 - [x] **37.** Notification push quand on est tagué sur une séance (en plus de la pastille rouge), pour les comptes qui ont activé les notifications. — fait le 21/11/2026
 - [x] **41.** Page Séances : plus de rubrique « WOD du jour » séparée (doublon de la séance « Autres », écran alourdi). Les WOD du jour (IA ou WOD de référence) s'affichent « en plus » en fin de rubrique « WOD de la programmation », rattachés à aucun programme et hors de son compteur (« +N ») ; boutons 🎲 et ✨ dans le titre de cette rubrique. — fait le 22/11/2026
 - [x] **42.** Page Séances : rubrique « WOD de la programmation » renommée « WOD Perso » (WOD du programme puis WOD générés ; compteur limité au programme, « 2/3 »), même nom pour l'étiquette de l'historique, le groupe du formulaire de séance et la répartition de la progression ; petits boutons ✨ (IA) et 🎲 (WOD de référence) à gauche de la carte « Nombre de séances », l'un sous l'autre, dans les deux interfaces ; WOD générés marqués « Hors prog » ; en interface simplifiée, pas de rubrique « WOD Perso » (le WOD généré est proposé dans le formulaire de séance). — fait le 22/11/2026
-- [ ] **43.** Refaire ce WOD : depuis le détail d’une séance dans l’historique, reprendre son contenu et ses charges, consulter le dernier score et enregistrer un nouveau résultat.
 - [ ] **44.** Favoris : mettre de côté un WOD généré pour le retrouver et le faire plus tard. La séance apparaît dans l’historique quand l’utilisateur enregistre son résultat.
 - [x] **54.** WOD commun du jour : une tâche planifiée génère chaque jour un seul WOD par IA, le même pour tous les inscrits (avec une version adaptée pour peu de matériel ou les débutants). Il est proposé par une notification et sur la page Séances ; « Je le fais » l'ajoute aux WOD Perso. Classement entre les participants, comme pour les WOD de box. Une seule génération par jour pour toute l'application. — fait le 22/11/2026 (notification à 6 h à tous les abonnés, coupable dans Rappels ; classement en prénom et initiale ; dans les deux interfaces)
 - [x] **55.** Programmes de coach : un coach écrit un programme, puis tague des utilisateurs. Chacun reçoit une invitation (pastille rouge sur l'onglet Programmes, comme pour les séances partagées) et doit l'accepter pour que le programme s'applique à lui, comme s'il l'avait choisi parmi les programmes publics à suivre (programme suivi, non modifiable par l'utilisateur). Le programme peut avoir des dates ou non : sans dates, l'utilisateur choisit sa date de début en acceptant. Refus possible. *Décisions de Matt (22/11/2026) :* rôle **coach** nouveau, sur demande de l'utilisateur validée par l'administrateur ; on peut taguer n'importe quel inscrit ; avant de taguer et publier, tous les WOD de toute la période doivent être écrits (ou générés par l'IA), comme pour un programme perso ; en acceptant, le programme du coach remplace le programme suivi sur la même période. Dates facultatives mais nombre de semaines obligatoire (la règle « tous les WOD écrits » porte sur ces semaines). Les modifications du coach après publication sont visibles tout de suite par ceux qui suivent le programme, pour les semaines à venir (les semaines passées ne changent pas). — fait le 22/11/2026 (`5360171`)
@@ -64,10 +60,10 @@ Prochain numéro libre : **83**
 - [x] **59.** Ajouter la mesure « Nombre de répétitions / Temps » pour les records et renommer la mesure simple « Nombre de répétitions ». — fait le 24/11/2026
 
 - [x] **60.** Intégrations IA et API : clés API personnelles révocables avec permissions de lecture par catégorie. — fait le 24/11/2026 ([documentation](docs/api-integrations.md))
-- [ ] **61.** Intégrations IA et API V3.0 : enregistrer des entraînements avec une clé personnelle. Évolution en attente de validation de la PR.
-- [ ] **62.** Intégrations IA et API V3.1 : modifier ses propres séances avec une clé personnelle et une précondition de version. PR en attente de validation.
-- [ ] **63.** Intégrations IA et API V3.2 : consulter et modifier son planning hebdomadaire avec une clé personnelle. PR en attente de validation.
-- [ ] **64.** Intégrations IA et API V3.3 : gérer son historique de records personnels avec une clé personnelle. PR en attente de validation.
+- [x] **61.** Intégrations IA et API V3.0 : enregistrer des entraînements avec une clé personnelle. — fait le 24/11/2026 (`82a2b82`, [PR #107](https://github.com/mattxfast/myfitfactory/pull/107))
+- [x] **62.** Intégrations IA et API V3.1 : modifier ses propres séances avec une clé personnelle et une précondition de version. — fait le 24/11/2026 (`88dcb1d`, [PR #108](https://github.com/mattxfast/myfitfactory/pull/108))
+- [x] **63.** Intégrations IA et API V3.2 : consulter et modifier son planning hebdomadaire avec une clé personnelle. — fait le 25/11/2026 (`c593998`, [PR #109](https://github.com/mattxfast/myfitfactory/pull/109))
+- [x] **64.** Intégrations IA et API V3.3 : gérer son historique de records personnels avec une clé personnelle. — fait le 25/11/2026 (`125d9a8`, [PR #110](https://github.com/mattxfast/myfitfactory/pull/110))
 - [x] **65.** Afficher une pastille rouge sur l’onglet Membres de l’espace gestionnaire tant qu’une demande d’adhésion attend une réponse. — fait le 25/11/2026
 - [x] **66.** Suivre l’intensité cardiovasculaire des séances, fixer une cible d’expositions intenses par programme et afficher les statistiques. Le compteur « Cardio intense » figure dans « Détail », avec une bordure verte de chaque côté dès la première exposition. — fait le 26/11/2026
 - [x] **67.** Ouvrir le contexte sportif et l’enregistrement de WOD prévus depuis un assistant externe, avec aperçu et contrôle de version. — fait le 26/11/2026 ([contrat et intégration](docs/external-wods.md))
@@ -89,7 +85,6 @@ Prochain numéro libre : **83**
 
 ## Look and feel
 
-- [ ] **19.** Thèmes de couleur supplémentaires dans « Apparence » : orange, rose, vert citron (maquettes faites le 19/11/2026). *Matt doit choisir.*
 - [x] **21.** WOD de la box déjà fait : retirer aussi son bouton ＋ (comme pour la programmation). — fait le 19/11/2026
 - [x] **22.** Mouvements cochés d'office par le WOD du jour : reconnaître aussi les variantes de noms (« Wall ball » / « Wall balls », pluriels, abréviations). — fait le 19/11/2026
 - [ ] **23.** Écrans de démarrage et icône : vérifier le rendu sur Android (icône « maskable »).
@@ -108,6 +103,11 @@ Prochain numéro libre : **83**
 - ~~**20.** Bordure un peu plus foncée pour les blocs « pas de contenu », sur toutes les pages.~~ *Matt : ne sera pas fait.*
 - ~~**17.** WOD du jour : proposer d'abord le WOD de la box du jour s'il existe, l'IA en alternative.~~ *Matt : ne sera pas fait.*
 - ~~**24.** Accessibilité : respecter « réduire les animations », renforcer les contrastes.~~ *Matt : non.*
+- ~~**11.** Objectifs : nombre de séances par semaine ou PR cible, avec une jauge.~~ *Matt a décidé de l’abandonner le 30/11/2026.*
+- ~~**12.** Calculateur de charges : pourcentages des PR (WOD « à 75 % du 1RM »).~~ *Matt a décidé de l’abandonner le 30/11/2026.*
+- ~~**13.** Rappeler le dernier commentaire laissé sur le même WOD au moment d'enregistrer une séance.~~ *Matt a décidé de l’abandonner le 30/11/2026. L’idée lui paraissait peu claire.*
+- ~~**19.** Thèmes de couleur supplémentaires dans « Apparence » : orange, rose, vert citron (maquettes faites le 19/11/2026).~~ *Matt a décidé de l’abandonner le 30/11/2026.*
+- ~~**43.** Refaire ce WOD : depuis le détail d’une séance dans l’historique, reprendre son contenu et ses charges, consulter le dernier score et enregistrer un nouveau résultat.~~ *Matt a décidé de l’abandonner le 30/11/2026.*
 
 ## Fait
 
