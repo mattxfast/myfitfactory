@@ -258,7 +258,7 @@ function renderSessionResultEditor() {
           formatted = ["engine", "team", "other"].includes(block.type) || block.format;
         return `<section class="session-result-card" data-result-block="${index}">
         <div class="session-result-head">${resultSelect("block", "type", "Type de bloc", RESULT_TYPES, block.type, "Choisir un type")}${resultAction("remove-block", "Supprimer le bloc " + (index + 1), "×")}</div>
-        <label class="movement-check"><input type="checkbox" data-result-group="block" data-result-field="confirmed" ${block.confirmed ? "checked" : ""}> Bloc réalisé</label>
+        <label class="movement-check session-result-confirmation"><input type="checkbox" data-result-group="block" data-result-field="confirmed" ${block.confirmed ? "checked" : ""}> Bloc réalisé</label>
         ${
           block.type === "metcon"
             ? renderMetconScore(block)

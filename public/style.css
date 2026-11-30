@@ -1118,8 +1118,10 @@ header {
   gap: 10px;
   padding: 7px 0;
   margin: 0;
-  border-bottom: 1px solid var(--line);
   font-weight: 500;
+}
+.movement-check:not(.session-result-confirmation) {
+  border-bottom: 1px solid var(--line);
 }
 .movement-check input {
   width: 18px;
@@ -5070,16 +5072,16 @@ button:active:not(:disabled) {
 .session-result-plan:not([open]) > summary::before {
   content: "+";
 }
-.session-result-card,
-.session-result-movement {
+.session-result-card {
   min-width: 0;
   border: 1px solid var(--content-border);
   border-radius: 10px;
   padding: 8px;
   margin-top: 8px;
-}
-.session-result-card {
   background: var(--surface);
+}
+.session-result-movement {
+  margin-bottom: 8px;
 }
 .session-result-card h4 {
   margin: 0;
