@@ -5081,8 +5081,7 @@ button:active:not(:disabled) {
 .session-result-card {
   background: var(--surface);
 }
-.session-result-card h4,
-.session-result-feeling h4 {
+.session-result-card h4 {
   margin: 0;
 }
 .session-result-saved p,

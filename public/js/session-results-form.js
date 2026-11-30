@@ -24,7 +24,6 @@ function initializeSessionResults(session) {
     blocks: saved
       ? structuredClone(saved.blocks).map(block => ({...block, confirmed: true, score: block.score || {}}))
       : [],
-    feeling: saved?.feeling ? {...saved.feeling} : {},
     overrides: new Map(
       Object.entries(saved?.focus_overrides || {}).flatMap(([field, choices]) =>
         Object.entries(choices).map(([id, checked]) => [field + ":" + id, checked])
@@ -173,14 +172,15 @@ function readSessionResults() {
   const state = sessionResultState;
   if (!state) return undefined;
   const blocks = state.blocks.map(serializeResultBlock).filter(Boolean),
-    feeling = measuredResultFields(state.feeling);
-  if (!blocks.length && !Object.keys(feeling).length) return state.session?.detailed_result ? null : undefined;
+    saved = state.session?.detailed_result,
+    feeling = saved?.feeling;
+  if (!blocks.length && !feeling) return saved ? null : undefined;
   const manual = {};
   for (const input of $("#sessionmovementchecks").querySelectorAll('input[type="checkbox"]')) {
     const key = resultFocusKey(input);
     if (state.overrides.has(key)) (manual[input.name] ||= {})[input.value] = state.overrides.get(key);
   }
-  return {version: 1, blocks, ...(Object.keys(feeling).length ? {feeling} : {}), focus_overrides: manual};
+  return {version: 1, blocks, ...(feeling ? {feeling} : {}), focus_overrides: manual};
 }
 
 function validateSessionResultForm(form) {
@@ -221,17 +221,8 @@ const resultText = (group, key, label, value, max) =>
 
 function renderSessionResultEditor() {
   const state = sessionResultState,
-    {
-      RESULT_TYPES,
-      RESULT_FORMATS,
-      RESULT_EFFORTS,
-      RESULT_PAIN,
-      RESULT_LIMITS,
-      TEAM_UNITS,
-      SCORE_FIELDS,
-      resultScoreFields,
-    } = resultData,
-    {blocks, feeling} = state,
+    {RESULT_TYPES, RESULT_FORMATS, RESULT_LIMITS, TEAM_UNITS, SCORE_FIELDS, resultScoreFields} = resultData,
+    {blocks} = state,
     pending = blocks.some(b => !b.confirmed),
     source = state.source,
     plan = source?.content
@@ -239,11 +230,7 @@ function renderSessionResultEditor() {
       : "",
     options = movementCatalog.map(m => `<option value="${esc(m.name)}"></option>`).join("");
   sessionResultEditor.innerHTML =
-    (pending
-      ? '<p class="hint">Vérifie les valeurs proposées et coche les blocs que tu as réalisés.</p>'
-      : source?.content && !blocks.length
-        ? '<p class="hint">Ajoute les blocs à partir de la programmation.</p>'
-        : "") +
+    (pending ? '<p class="hint">Vérifie les valeurs proposées et coche les blocs que tu as réalisés.</p>' : "") +
     plan +
     `<datalist id="session-result-catalog">${options}</datalist>` +
     blocks
@@ -259,8 +246,7 @@ function renderSessionResultEditor() {
       </section>`;
       })
       .join("") +
-    `<div class="session-result-actions">${resultAction("add-block", "Ajouter un bloc", "＋ Bloc", blocks.length >= RESULT_LIMITS.blocks ? " disabled" : "")}${pending && blocks.filter(b => !b.confirmed).length > 1 ? resultAction("confirm-all", "Confirmer tous les blocs affichés", "Confirmer les blocs") : ""}</div>
-    <div class="session-result-feeling"><h4>Ressenti global</h4><div class="session-result-grid">${resultSelect("feeling", "effort", "Ressenti", RESULT_EFFORTS, feeling.effort)}${resultSelect("feeling", "pain", "Douleur inhabituelle", RESULT_PAIN, feeling.pain)}${resultText("feeling", "pain_location", "Localisation de la douleur", feeling.pain_location, 240)}</div><label>Commentaire complémentaire<textarea maxlength="1500" rows="2" data-result-group="feeling" data-result-field="comment">${esc(feeling.comment || "")}</textarea></label></div>`;
+    `<div class="session-result-actions">${resultAction("add-block", "Ajouter un bloc", "＋ Bloc", blocks.length >= RESULT_LIMITS.blocks ? " disabled" : "")}${pending && blocks.filter(b => !b.confirmed).length > 1 ? resultAction("confirm-all", "Confirmer tous les blocs affichés", "Confirmer les blocs") : ""}</div>`;
   updateSessionResultCount();
 }
 
@@ -377,7 +363,6 @@ function updateSessionResultField(input) {
       score: block?.score,
       per_round: move && (move.per_round ||= {}),
       set: move?.sets[setIndex],
-      feeling: state.feeling,
     }[group];
   if (!target) return;
   target[field] =
