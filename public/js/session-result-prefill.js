@@ -118,7 +118,6 @@ export function prefillSessionResult(source, catalog) {
     const key = normalize(movement.name);
     byName.set(key, byName.has(key) ? null : movement);
   }
-  const names = [...byName.keys()].sort((a, b) => b.length - a.length);
   let remaining = RESULT_LIMITS.movements,
     setsRemaining = RESULT_LIMITS.sets;
   const blocks = [];
@@ -133,6 +132,19 @@ export function prefillSessionResult(source, catalog) {
       blocks.push({type: options.type, format: options.format, confirmed: false, movements: [], score: {}});
       continue;
     }
+    const referenced = [...new Set(Array.isArray(part.movement_ids) ? part.movement_ids : [])]
+      .map(id => byId.get(id))
+      .filter(Boolean);
+    const names = new Map(byName);
+    const aliases = new Map();
+    for (const entry of referenced) {
+      const full = normalize(entry.name);
+      names.set(full, entry);
+      const alias = full.split(/\s*\/\s*/)[0];
+      if (alias !== full) aliases.set(alias, aliases.has(alias) ? null : entry);
+    }
+    for (const [alias, entry] of aliases) if (entry) names.set(alias, entry);
+    const keys = [...names.keys()].sort((a, b) => b.length - a.length);
     const candidates = Array.isArray(part.mouvements)
       ? part.mouvements.map(m => ({
           id: m.movement_id,
@@ -142,17 +154,23 @@ export function prefillSessionResult(source, catalog) {
         }))
       : String(part.text || "")
           .split("\n")
-          .map(line => fromBullet(line, names))
+          .map(line => fromBullet(line, keys))
           .filter(Boolean);
     const known = candidates
-      .map(c => ({candidate: c, entry: byId.get(c.id) || byName.get(c.name)}))
+      .map(c => ({candidate: c, entry: byId.get(c.id) || names.get(c.name)}))
       .filter(c => c.entry);
+    const recognized = new Set(known.map(({entry}) => entry.id));
+    for (const entry of referenced) {
+      if (!recognized.has(entry.id)) known.push({candidate: {reps: ""}, entry});
+    }
+    const classifyLifts =
+      options.type === "strength" || ["technique", "travail technique", "skill"].includes(normalize(part.type));
     const groups = new Map();
     const scheme = normalize(part.format || String(part.text || "").split("\n")[0])
       .split("·")[0]
       .trim();
     for (const {candidate, entry} of known.slice(0, remaining)) {
-      const type = options.type === "strength" && entry.category === "lift" ? "weightlifting" : options.type;
+      const type = classifyLifts && entry.category === "lift" ? "weightlifting" : options.type;
       const reps = candidate.reps || (known.length === 1 && /^\d+\s*[x×]\s*\d+$/.test(scheme) ? scheme : "");
       const move = makeMove(entry, reps, candidate.charge, {...options, type});
       move.sets = move.sets.slice(0, setsRemaining);
@@ -161,7 +179,6 @@ export function prefillSessionResult(source, catalog) {
       if (!groups.has(type)) groups.set(type, []);
       groups.get(type).push(move);
     }
-    if (!groups.size) groups.set(options.type, []);
     for (const [type, movements] of groups) {
       if (blocks.length >= RESULT_LIMITS.blocks) break;
       blocks.push({...options, type, confirmed: false, movements, score: {}});

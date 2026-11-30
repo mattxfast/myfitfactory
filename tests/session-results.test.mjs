@@ -359,15 +359,36 @@ test("Préremplissage conservateur et répartition d’un AMRAP confirmé", () =
   assert.deepEqual(hybrid[1].movements[0].sets, Array(4).fill({reps: 5, load_kg: 60}));
   const manual = prefillSessionResult(
     {
-      content:
-        "WOD Hybride #1\n### Haltérophilie\n• 5 × 2 Snatch @ 45 kg\nForce :\nSquat\n⚡ METCON — For Time\nFinisher :",
+      content: "WOD Hybride #1\n### Haltérophilie\n• 5 × 2 Snatch @ 45 kg\n⚡ METCON — For Time\nFinisher :",
     },
     catalog
   );
   assert.deepEqual(
     manual.map(b => b.type),
-    ["weightlifting", "strength", "metcon"]
+    ["weightlifting", "metcon"]
   );
   assert.equal(manual[0].movements[0].sets.length, 5);
-  assert.equal(manual[2].format, "for_time");
+  assert.equal(manual[1].format, "for_time");
+  const actualShape = prefillSessionResult(
+    {
+      blocks: [
+        {type: "echauffement", text: "10 min\nCardio facile et mobilité"},
+        {type: "technique", text: "15 min\n• 6×2 Snatch @ 42,5–45 kg", movement_ids: ["lift-1"]},
+        {type: "force", text: "15 min\n• 3×5 Back Squat @ 90–95 kg", movement_ids: ["squat-1"]},
+        {type: "metcon", text: "AMRAP · 12 min"},
+        {type: "retour_au_calme", text: "8 min\nRécupération et respiration"},
+      ],
+    },
+    [
+      {id: "lift-1", name: "Snatch / power", category: "lift", measurement_method: "load"},
+      {id: "squat-1", name: "Back Squat", category: "force", measurement_method: "force"},
+    ]
+  );
+  assert.deepEqual(
+    actualShape.map(b => b.type),
+    ["weightlifting", "strength", "metcon"]
+  );
+  assert.equal(actualShape[0].movements[0].movement_id, "lift-1");
+  assert.deepEqual(actualShape[0].movements[0].sets, Array(6).fill({reps: 2}));
+  assert.deepEqual(actualShape[1].movements[0].sets, Array(3).fill({reps: 5}));
 });
