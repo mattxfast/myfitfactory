@@ -310,7 +310,7 @@ export async function callOpenAI(env, prompt, userId) {
 }
 
 // ----- WOD du jour (page Séances) : un entraînement hors programme, généré pour aujourd'hui ou demain -----
-export const DAILY_PROMPT_VERSION = "wod-du-jour-v4";
+export const DAILY_PROMPT_VERSION = "wod-du-jour-v5";
 export const DAILY_WOD_LIMIT = 10; // WOD du jour par utilisateur et par 24 h (en plus de la limite générale)
 export const DAILY_PLACES = {
   box: "En box (matériel CrossFit complet)",
@@ -354,6 +354,7 @@ Règles :
 - Adapte mouvements et charges au niveau et aux records. Exprime les charges en kg (ou en % du 1RM quand un record est connu), les distances en mètres.
 - Choisis directement des mouvements et des charges qui respectent les contraintes de l'athlète.
 - Assure la variété avec les séances récentes : évite de solliciter lourdement le même groupe musculaire que la veille.
+- Pour la force, la technique et le metcon, privilégie parmi les mouvements adaptés ceux cochés dans le moins de séances récentes. Un mouvement absent du relevé n'a pas été coché, mais peut figurer dans les notes des séances : tiens compte des deux sources. Cette préférence reste secondaire par rapport au matériel, au niveau, aux contraintes et aux mouvements imposés ou explicitement demandés.
 - Le champ "chrono" décrit le minuteur du metcon : mode "fortime" (minutes = time cap, ou null sans cap), "amrap" (minutes = durée), "emom" (intervalle_s = durée d'un intervalle en secondes, tours = nombre d'intervalles), "tabata" (travail_s, repos_s, tours). Mets null dans les champs qui ne concernent pas le mode, et mode "aucun" si le metcon ne se chronomètre pas ainsi.
 - Pour chaque bloc, indique le format s'il apporte une information (par exemple « AMRAP 15 min »). Mets toutes les prescriptions dans les mouvements : nom, séries et répétitions ou durée/distance, charge si pertinente. Évite de répéter le format dans chaque mouvement.
 - Laisse "description" vide et mets "scaling", "objectif_score" et "notes_coach" à null.
@@ -375,6 +376,11 @@ export function buildDailyPrompt(c) {
     ...(c.sessions.length
       ? c.sessions.map(s => `- ${s.date} · ${s.name}${s.comment ? " : " + text(s.comment, 150) : ""}`)
       : ["Aucune."]),
+    "",
+    "## Mouvements cochés dans les séances des 14 derniers jours",
+    ...(c.movementCounts.length
+      ? c.movementCounts.map(({name, n}) => `- ${text(name, 80)} : ${n} séance${n > 1 ? "s" : ""}`)
+      : ["Aucun mouvement coché. Appuie-toi sur les séances décrites ci-dessus."]),
     "",
     "## WOD du jour déjà proposés récemment",
     ...(c.recent.length ? c.recent.map(x => `- ${x.date} · ${x.title}`) : ["Aucun."]),

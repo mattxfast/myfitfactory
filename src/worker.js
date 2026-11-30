@@ -53,6 +53,13 @@ const SESSION_DAYS = 30,
   enc = new TextEncoder();
 const MOVEMENT_CATALOG_QUERY =
   "SELECT id,name,measurement_method,category FROM movement_catalog ORDER BY sort_order,name COLLATE NOCASE";
+const SESSION_MOVEMENT_CHECKS_QUERY = `SELECT c.session_id,pm.catalog_movement_id AS movement_id,COALESCE(mc.name,pm.name) AS name
+  FROM session_movement_checks c JOIN training_sessions s ON s.id=c.session_id
+  JOIN program_movements pm ON pm.id=c.movement_id LEFT JOIN movement_catalog mc ON mc.id=pm.catalog_movement_id
+  WHERE s.user_id=? AND s.session_date BETWEEN ? AND ?
+  UNION SELECT c.session_id,mc.id,mc.name FROM session_catalog_movement_checks c
+  JOIN training_sessions s ON s.id=c.session_id JOIN movement_catalog mc ON mc.id=c.catalog_movement_id
+  WHERE s.user_id=? AND s.session_date BETWEEN ? AND ?`;
 const PR_SELECT =
   "SELECT pr.id,pr.movement_id,mc.name AS movement_name,mc.measurement_method,mc.category,pr.record_date,pr.value,pr.rep_count,pr.fixed_kind,pr.fixed_value,pr.created_at,pr.edit_version FROM personal_records pr JOIN movement_catalog mc ON mc.id=pr.movement_id WHERE pr.user_id=?";
 const AI_RECORDS_QUERY = `SELECT mc.name,mc.measurement_method,pr.rep_count,pr.fixed_kind,pr.fixed_value,
@@ -2990,17 +2997,7 @@ async function coachingContext(r, e, userId) {
     )
       .bind(userId, first, end)
       .all(),
-    e.DB.prepare(
-      `SELECT c.session_id,pm.catalog_movement_id AS movement_id,COALESCE(mc.name,pm.name) AS name
-      FROM session_movement_checks c JOIN training_sessions s ON s.id=c.session_id
-      JOIN program_movements pm ON pm.id=c.movement_id LEFT JOIN movement_catalog mc ON mc.id=pm.catalog_movement_id
-      WHERE s.user_id=? AND s.session_date BETWEEN ? AND ?
-      UNION SELECT c.session_id,mc.id,mc.name FROM session_catalog_movement_checks c
-      JOIN training_sessions s ON s.id=c.session_id JOIN movement_catalog mc ON mc.id=c.catalog_movement_id
-      WHERE s.user_id=? AND s.session_date BETWEEN ? AND ?`
-    )
-      .bind(userId, first, end, userId, first, end)
-      .all(),
+    e.DB.prepare(SESSION_MOVEMENT_CHECKS_QUERY).bind(userId, first, end, userId, first, end).all(),
     e.DB.prepare(
       `SELECT wp.wod_id,wp.plan_version AS version FROM weekly_plans wp ${PLAN_WOD_JOIN}
       WHERE wp.user_id=? AND wp.week_start=? AND ${PLAN_ACCESS}`
@@ -5862,7 +5859,9 @@ async function api(r, e, p, ctx = null, apiUser = null) {
       return json({error: "Limite de " + AI_DAILY_LIMIT + " générations par 24 h atteinte. Réessaie demain."}, 429);
     if ((used?.daily || 0) >= DAILY_WOD_LIMIT)
       return json({error: "Limite de " + DAILY_WOD_LIMIT + " WOD du jour par 24 h atteinte. Réessaie demain."}, 429);
-    const [profile, records, catalog, done, recent] = await Promise.all([
+    const historyEnd = date < now ? date : now,
+      historyStart = addDays(historyEnd, -13);
+    const [profile, records, catalog, done, recent, movementCounts] = await Promise.all([
       e.DB.prepare("SELECT level,goals,equipment,constraints FROM ai_profiles WHERE user_id=?").bind(u.id).first(),
       e.DB.prepare(AI_RECORDS_QUERY).bind(u.id).all(),
       e.DB.prepare(MOVEMENT_CATALOG_QUERY).all(),
@@ -5876,6 +5875,12 @@ async function api(r, e, p, ctx = null, apiUser = null) {
       )
         .bind(u.id, addDays(date, -14), date)
         .all(),
+      e.DB.prepare(
+        `SELECT MIN(name) AS name,COUNT(DISTINCT session_id) AS n FROM (${SESSION_MOVEMENT_CHECKS_QUERY})
+         GROUP BY LOWER(TRIM(name)) ORDER BY n DESC,name COLLATE NOCASE`
+      )
+        .bind(u.id, historyStart, historyEnd, u.id, historyStart, historyEnd)
+        .all(),
     ]);
     const prompt = buildDailyPrompt({
       profile,
@@ -5885,6 +5890,7 @@ async function api(r, e, p, ctx = null, apiUser = null) {
       dateLabel: frenchDate(date),
       sessions: done.results.map(x => ({date: frenchDate(x.session_date), name: x.name, comment: x.comment})),
       recent: recent.results.map(x => ({date: frenchDate(x.wod_date), title: x.title})),
+      movementCounts: movementCounts.results,
     });
     const out = await callOpenAIDaily(e, prompt, u.id);
     if (out.error) return json({error: out.error}, 502);

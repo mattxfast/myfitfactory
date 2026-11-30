@@ -29,6 +29,7 @@ const FAKE_WOD = {
 let worker,
   openai,
   requests = [],
+  admin,
   alice,
   bob,
   squatId,
@@ -68,7 +69,7 @@ before(async () => {
     OPENAI_API_KEY: "cle-de-test",
     OPENAI_API_URL: `http://127.0.0.1:${openai.address().port}/v1/responses`,
   });
-  const admin = client(worker.base);
+  admin = client(worker.base);
   alice = client(worker.base);
   bob = client(worker.base);
   await admin.post("/register", {email: ADMIN_EMAIL, password: PASSWORD});
@@ -133,6 +134,7 @@ test("WOD du jour : génération, chrono et mouvements reconnus", async () => {
   assert.match(call.input, /Lieu : À la maison/);
   assert.match(call.input, /Forme du jour : Fatigué/);
   assert.match(call.input, /Consigne particulière : Cardio/);
+  assert.match(call.input, /Aucun mouvement coché/);
   const data = await weekData(alice);
   assert.equal(data.dailyWods.length, 1);
   assert.equal(data.dailyWods[0].id, dailyId);
@@ -228,4 +230,49 @@ test("WOD du jour : utilise les blocs et les mouvements choisis dans le formulai
   const missing = await alice.post("/daily-wods", request({blocks: {technique: true}}));
   assert.equal(missing.status, 502);
   assert.equal((await weekData(alice)).dailyWods.length, 1);
+});
+
+test("WOD du jour : compte les mouvements des séances récentes de l’athlète une seule fois par séance", async () => {
+  const date = today();
+  const movement = async name => {
+    const result = await admin.post("/admin/movements", {name, measurement_method: "load"});
+    assert.equal(result.status, 200, JSON.stringify(result.data));
+    return result.data.id;
+  };
+  const rareId = await movement("Tirage rare"),
+    oldId = await movement("Tirage ancien"),
+    otherId = await movement("Tirage autre compte");
+  const program = await alice.post("/programs", {
+    name: "Suivi des mouvements",
+    start: mondayOf(addDays(date, -14)),
+    end: addDays(mondayOf(date), 6),
+  });
+  assert.equal(program.status, 200, JSON.stringify(program.data));
+  const programId = program.data.id;
+  const programMovement = await alice.post(`/programs/${programId}/movements`, {catalog_movement_id: squatId});
+  assert.equal(programMovement.status, 200, JSON.stringify(programMovement.data));
+
+  for (const [user, day, fields] of [
+    [alice, -13, {program_id: programId, movement_ids: [programMovement.data.id], catalog_movement_ids: [squatId]}],
+    [alice, 0, {catalog_movement_ids: [squatId, rareId]}],
+    [alice, -14, {catalog_movement_ids: [oldId]}],
+    [bob, 0, {catalog_movement_ids: [otherId]}],
+  ]) {
+    const saved = await user.post("/sessions", {
+      program_id: "none",
+      wod_id: "other",
+      activity_id: activityId,
+      duration_minutes: 30,
+      session_date: addDays(date, day),
+      ...fields,
+    });
+    assert.equal(saved.status, 200, JSON.stringify(saved.data));
+  }
+
+  const result = await alice.post("/daily-wods", request({wod_date: addDays(date, 1), draft: true}));
+  assert.equal(result.status, 200, JSON.stringify(result.data));
+  const {input, instructions} = requests.at(-1);
+  assert.match(instructions, /privilégie parmi les mouvements adaptés ceux cochés dans le moins de séances récentes/);
+  const counts = input.split("## Mouvements cochés dans les séances des 14 derniers jours\n")[1].split("\n\n")[0];
+  assert.equal(counts, "- Back squat : 2 séances\n- Tirage rare : 1 séance");
 });
