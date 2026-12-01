@@ -565,16 +565,8 @@
             </div>
             <div class="admin-group-body">
               <section class="profile-export-card" id="boxcard">
-                <p class="muted">
-                  Rejoins ta box pour enregistrer ses WOD et voir les classements. Chaque demande est validée par un
-                  gestionnaire de la box (ou par un administrateur pour devenir gestionnaire).
-                </p>
                 <div id="myboxlist" class="box-membership-list"></div>
-                <label>Box<select id="boxjoinselect"></select></label>
-                <div class="two">
-                  <button type="button" class="primary" id="boxjoin">Demander l’adhésion</button
-                  ><button type="button" class="primary" id="boxmanagerrequest">Devenir gestionnaire</button>
-                </div>
+                <button type="button" class="primary" id="boxjoin" aria-haspopup="dialog">+ Ajouter une box</button>
                 <div id="boxjoinerror" class="error" role="status"></div>
               </section>
             </div>
@@ -1311,17 +1303,28 @@
         <form id="joinboxform">
           <div class="sectionhead">
             <h2 id="joinboxtitle">Rejoindre une box</h2>
-            <button type="button" class="iconbtn" id="closejoinbox">×</button>
+            <button type="button" class="iconbtn" id="closejoinbox" aria-label="Fermer">×</button>
           </div>
           <div class="form-block">
             <p class="hint" id="joinboxintro"></p>
-            <div class="two">
-              <label>Prénom<input name="first_name" maxlength="80" autocomplete="given-name" /></label
-              ><label>Nom<input name="last_name" maxlength="80" autocomplete="family-name" /></label>
+            <div id="joinboxrole" hidden>
+              <label>
+                Type de demande
+                <select name="role">
+                  <option value="member">Adhérer à une box</option>
+                  <option value="manager">Devenir gestionnaire</option>
+                </select>
+              </label>
+            </div>
+            <div id="joinboxnames">
+              <div class="two">
+                <label>Prénom<input name="first_name" maxlength="80" autocomplete="given-name" /></label
+                ><label>Nom<input name="last_name" maxlength="80" autocomplete="family-name" /></label>
+              </div>
             </div>
             <label>Rechercher une box<input name="q" type="search" maxlength="60" placeholder="Nom ou ville" /></label>
             <div id="joinboxlist" class="program-search-results"></div>
-            <div class="error" id="joinboxerror"></div>
+            <div class="error" id="joinboxerror" role="status"></div>
           </div>
           <div class="join-box-later" id="joinboxlater">
             <button type="button" class="smallbtn" id="joinboxskip">Plus tard</button

@@ -4957,6 +4957,9 @@ button:active:not(:disabled) {
 .box-membership-list .admin-row:first-child {
   border-top: 0;
 }
+.box-pending {
+  margin-top: var(--content-item-gap);
+}
 /* Rôles dans une box (Mes box) : icône athlète / gestionnaire de la barre du haut, et bouton pour quitter ce rôle. */
 .box-roles {
   display: flex;
@@ -4988,9 +4991,6 @@ button:active:not(:disabled) {
 .box-role small {
   color: var(--muted);
   font-size: 11px;
-}
-#boxcard label {
-  margin: 0;
 }
 /* WOD de la box (onglet « Ma box ») : semaine affichée et contenu du WOD sous son titre. */
 #boxwodboard .weekbar {

@@ -82,27 +82,28 @@ function renderMyBoxes() {
   const boxIdsSorted = [...new Set(boxMemberships.map(m => m.box_id))].sort((a, b) =>
       boxName(a).localeCompare(boxName(b), "fr")
     ),
+    affiliated = new Set(boxMemberships.filter(m => m.status === "approved").map(m => m.box_id)),
     role = m =>
-      `<span class="box-role ${m.status === "pending" ? "pending" : ""}" title="${esc(label(m))}"><span class="box-role-icon" role="img" aria-label="${esc(label(m))}">${m.role === "manager" ? MANAGER_ICON : ATHLETE_ICON}</span>${m.status === "pending" ? `<small>en attente</small>` : ""}<button type="button" class="smallbtn delete" data-leave-box="${m.box_id}" data-role="${m.role}" aria-label="${m.status === "pending" ? "Annuler la demande" : m.role === "manager" ? "Ne plus gérer cette box" : "Quitter la box"}" title="${m.status === "pending" ? "Annuler la demande" : m.role === "manager" ? "Ne plus gérer cette box" : "Quitter la box"}">${BOX_ICONS.del}</button></span>`;
-  $("#myboxlist").innerHTML = boxIdsSorted.length
-    ? boxIdsSorted
-        .map(
-          id =>
-            `<div class="admin-row"><span>${esc(boxName(id))}</span><span class="box-roles">${["member", "manager"]
-              .map(r => boxMemberships.find(m => m.box_id === id && m.role === r))
-              .filter(Boolean)
-              .map(role)
-              .join("")}</span></div>`
-        )
-        .join("")
-    : `<p class="muted">Tu n’as rejoint aucune box.</p>`;
-  const select = $("#boxjoinselect"),
-    previous = select.value;
-  select.innerHTML = boxes.length
-    ? boxes.map(b => `<option value="${b.id}">${esc(b.name)}${b.city ? " · " + esc(b.city) : ""}</option>`).join("")
-    : `<option value="">Aucune box disponible</option>`;
-  if (boxes.some(b => b.id === previous)) select.value = previous;
-  select.disabled = $("#boxjoin").disabled = $("#boxmanagerrequest").disabled = !boxes.length;
+      `<span class="box-role ${m.status === "pending" ? "pending" : ""}" title="${esc(label(m))}"><span class="box-role-icon" role="img" aria-label="${esc(label(m))}">${m.role === "manager" ? MANAGER_ICON : ATHLETE_ICON}</span>${m.status === "pending" ? `<small>en attente</small>` : ""}<button type="button" class="smallbtn delete" data-leave-box="${esc(m.box_id)}" data-role="${esc(m.role)}" aria-label="${m.status === "pending" ? "Annuler la demande" : m.role === "manager" ? "Ne plus gérer cette box" : "Quitter la box"}" title="${m.status === "pending" ? "Annuler la demande" : m.role === "manager" ? "Ne plus gérer cette box" : "Quitter la box"}">${BOX_ICONS.del}</button></span>`,
+    row = id =>
+      `<div class="admin-row"><span>${esc(boxName(id))}</span><span class="box-roles">${["member", "manager"]
+        .map(r => boxMemberships.find(m => m.box_id === id && m.role === r))
+        .filter(Boolean)
+        .map(role)
+        .join("")}</span></div>`,
+    active = boxIdsSorted
+      .filter(id => affiliated.has(id))
+      .map(row)
+      .join(""),
+    pending = boxIdsSorted
+      .filter(id => !affiliated.has(id))
+      .map(row)
+      .join("");
+  $("#myboxlist").innerHTML =
+    (active || '<p class="muted">Tu n’as rejoint aucune box.</p>') +
+    (pending
+      ? `<div class="box-pending"><p class="muted"><b>Demandes en attente</b></p><div>${pending}</div></div>`
+      : "");
   $("#myboxlist")
     .querySelectorAll("[data-leave-box]")
     .forEach(
@@ -115,72 +116,70 @@ function renderMyBoxes() {
               : m.role === "manager"
                 ? "Ne plus gérer « " + boxName(m.box_id) + " » ?"
                 : "Quitter « " + boxName(m.box_id) + " » ? Il faudra refaire une demande pour la rejoindre.";
-          if (confirm(question)) boxRequest(m.box_id, m.role, "DELETE");
+          if (confirm(question)) leaveBox(m.box_id, m.role);
         })
     );
 }
-async function boxRequest(boxId, role, method) {
+async function leaveBox(boxId, role) {
   $("#boxjoinerror").textContent = "";
   try {
-    await api("/boxes/" + boxId + "/requests", {method, body: JSON.stringify({role})});
+    await api("/boxes/" + boxId + "/requests", {method: "DELETE", body: JSON.stringify({role})});
     await loadBoxes();
-    toast(method === "DELETE" ? "C’est fait." : "Demande envoyée : elle doit maintenant être validée.");
+    toast("C’est fait.");
   } catch (e) {
     $("#boxjoinerror").textContent = e.message;
   }
 }
-function requestBox(role) {
-  const id = $("#boxjoinselect").value;
-  if (!id) return;
-  if (boxMemberships.some(m => m.box_id === id && m.role === role)) {
-    $("#boxjoinerror").textContent =
-      role === "manager" ? "Tu as déjà demandé à gérer cette box." : "Tu as déjà demandé à rejoindre cette box.";
-    return;
-  }
-  boxRequest(id, role, "POST");
-}
-$("#boxjoin").onclick = () => requestBox("member");
-$("#boxmanagerrequest").onclick = () => requestBox("manager");
+$("#boxjoin").onclick = () => openJoinBox({chooseRole: true});
 
-// ----- Rejoindre une box en un toucher : fenêtre d’accueil (1re connexion) -----
-let boxWelcomeShown = false;
-function openJoinBox(welcome = false) {
+// ----- Demandes de box : fenêtre d’accueil, séances ou Mon compte -----
+let boxWelcomeShown = false,
+  joinBoxSending = false;
+function openJoinBox({welcome = false, chooseRole = false} = {}) {
+  if (joinBoxSending) return;
   const f = $("#joinboxform").elements;
   $("#joinboxform").reset();
   f.first_name.value = user?.first_name || "";
   f.last_name.value = user?.last_name || "";
-  $("#joinboxtitle").textContent = welcome ? "Choisis ta box!" : "Rejoindre une box";
-  $("#joinboxintro").textContent = welcome
-    ? "Tu t’entraînes dans une box ? Rejoins-la pour enregistrer ses WOD et voir les classements. Ta demande sera validée par un gestionnaire de la box."
-    : "Ta demande sera validée par un gestionnaire de la box.";
+  $("#joinboxrole").hidden = !chooseRole;
+  $("#joinboxnames").hidden = chooseRole && !!(f.first_name.value.trim() && f.last_name.value.trim());
+  $("#joinboxtitle").textContent = welcome ? "Choisis ta box!" : chooseRole ? "Ajouter une box" : "Rejoindre une box";
   $("#joinboxlater").hidden = !welcome;
-  $("#joinboxerror").textContent = "";
   renderJoinBoxList();
   $("#joinboxdialog").showModal();
 }
 function renderJoinBoxList() {
-  const q = $("#joinboxform").elements.q.value.trim().toLowerCase(),
-    list = boxes.filter(b => !q || (b.name + " " + (b.city || "")).toLowerCase().includes(q));
+  const f = $("#joinboxform").elements,
+    q = f.q.value.trim().toLowerCase(),
+    manager = f.role.value === "manager",
+    existing = new Set(boxMemberships.filter(m => m.role === f.role.value).map(m => m.box_id)),
+    available = boxes.filter(b => !existing.has(b.id)),
+    list = available.filter(b => (b.name + " " + (b.city || "")).toLowerCase().includes(q));
+  $("#joinboxerror").textContent = "";
+  $("#joinboxintro").textContent = !$("#joinboxlater").hidden
+    ? "Tu t’entraînes dans une box ? Rejoins-la pour enregistrer ses WOD et voir les classements. Ta demande sera validée par un gestionnaire de la box."
+    : manager
+      ? "Ta demande sera validée par un administrateur."
+      : "Ta demande sera validée par un gestionnaire de la box.";
   $("#joinboxlist").innerHTML =
     list
-      .map(b => {
-        const m = boxMemberships.find(x => x.box_id === b.id && x.role === "member");
-        return `<div class="program-search-result"><div><b>${esc(b.name)}</b>${b.city ? `<small>${esc(b.city)}</small>` : ""}</div>${
-          m
-            ? `<span class="tracked-tag">${m.status === "approved" ? "Membre" : "En attente"}</span>`
-            : `<button type="button" class="smallbtn" data-join-box-id="${b.id}">Rejoindre</button>`
-        }</div>`;
-      })
+      .map(
+        b =>
+          `<div class="program-search-result"><div><b>${esc(b.name)}</b>${b.city ? `<small>${esc(b.city)}</small>` : ""}</div><button type="button" class="smallbtn" data-join-box-id="${esc(b.id)}">${manager ? "Demander à gérer" : "Rejoindre"}</button></div>`
+      )
       .join("") ||
-    `<p class="muted">${boxes.length ? "Aucune box ne correspond à ta recherche." : "Aucune box n’est encore inscrite."}</p>`;
+    `<p class="muted">${available.length ? "Aucune box ne correspond à ta recherche." : "Aucune box disponible pour cette demande."}</p>`;
   $("#joinboxlist")
     .querySelectorAll("[data-join-box-id]")
     .forEach(b => (b.onclick = () => joinBox(b.dataset.joinBoxId, b)));
 }
 $("#joinboxform").elements.q.oninput = renderJoinBoxList;
+$("#joinboxform").elements.role.onchange = renderJoinBoxList;
 $("#joinboxform").onsubmit = e => e.preventDefault();
 async function joinBox(boxId, button) {
+  if (joinBoxSending) return;
   const f = $("#joinboxform").elements,
+    role = f.role.value,
     first = f.first_name.value.trim(),
     last = f.last_name.value.trim();
   $("#joinboxerror").textContent = "";
@@ -189,18 +188,22 @@ async function joinBox(boxId, button) {
     (first ? f.last_name : f.first_name).focus();
     return;
   }
-  button.disabled = true;
+  joinBoxSending = true;
+  button.disabled = f.role.disabled = f.q.disabled = true;
   try {
     // Prénom et nom obligatoires pour une demande : enregistrés d’abord s’ils ont changé.
     await saveJoinBoxNames();
-    await api("/boxes/" + boxId + "/requests", {method: "POST", body: JSON.stringify({role: "member"})});
-    $("#joinboxdialog").close();
+    const result = await api("/boxes/" + boxId + "/requests", {method: "POST", body: JSON.stringify({role})});
     await loadBoxes();
+    $("#joinboxdialog").close();
     renderWeek();
-    toast("Demande envoyée à " + boxName(boxId) + " : elle doit maintenant être validée.");
+    toast(result.queued ? "Demande enregistrée hors ligne." : "Demande envoyée. Elle doit maintenant être validée.");
   } catch (e) {
-    $("#joinboxerror").textContent = e.message;
-    button.disabled = false;
+    if ($("#joinboxdialog").open) $("#joinboxerror").textContent = e.message;
+    else toast(e.message);
+  } finally {
+    joinBoxSending = false;
+    button.disabled = f.role.disabled = f.q.disabled = false;
   }
 }
 // Prénom et nom saisis dans la fenêtre : enregistrés dans le profil dès qu’ils sont complets et modifiés, y compris
@@ -218,6 +221,7 @@ async function saveJoinBoxNames() {
 }
 async function closeJoinBox() {
   $("#joinboxdialog").close();
+  if (joinBoxSending) return;
   try {
     await saveJoinBoxNames();
   } catch (e) {
@@ -246,7 +250,7 @@ function maybeWelcomeBox() {
   )
     return;
   boxWelcomeShown = true;
-  openJoinBox(true);
+  openJoinBox({welcome: true});
 }
 
 // ----- Espace gestionnaire (icône en haut) : pages WOD, membres et infos de la box, avec leur menu du bas -----
