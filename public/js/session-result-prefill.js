@@ -82,18 +82,34 @@ function movementAliases(entries) {
   for (const entry of entries) {
     const full = normalize(entry.name),
       alias = full.split(/\s*\/\s*/)[0];
-    if (alias !== full) aliases.set(alias, aliases.has(alias) ? null : entry);
+    if (alias === full) continue;
+    if (!aliases.has(alias)) aliases.set(alias, []);
+    aliases.get(alias).push(entry);
   }
   return aliases;
+}
+
+function movementForAlias(variants) {
+  const [first] = variants;
+  if (variants.length === 1) return first;
+  return {
+    name: first.name.split("/")[0].trim(),
+    variantIds: variants.map(entry => entry.id),
+    measurement_method: variants.every(entry => entry.measurement_method === first.measurement_method)
+      ? first.measurement_method
+      : null,
+    category: variants.every(entry => entry.category === first.category) ? first.category : null,
+  };
 }
 
 function textMovements(text, names, allowMentions) {
   const keys = [...names.keys()].filter(name => name && names.get(name)).sort((a, b) => b.length - a.length);
   const lines = String(text || "").split("\n");
   const bullets = lines.map(line => fromBullet(line, keys));
-  if (!allowMentions || !keys.length) return bullets.filter(Boolean);
+  const exactKeys = keys.filter(name => names.get(name).id);
+  if (!allowMentions || !exactKeys.length) return bullets.filter(Boolean);
   // En texte libre, reconnaître les noms entiers sans déduire de mesures d'une ligne ambiguë.
-  const terms = keys.map(name => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  const terms = exactKeys.map(name => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
   const movement = new RegExp(`(?<![\\p{L}\\p{N}])(${terms.join("|")})(?![\\p{L}\\p{N}])`, "gu");
   const seen = new Set(bullets.filter(Boolean).map(({name}) => names.get(name).id));
   return lines.flatMap((line, index) => {
@@ -126,6 +142,7 @@ function makeMove(entry, reps, charge, block) {
     measurement_method: entry.measurement_method,
     category: entry.category,
     planned_movement_id: entry.id,
+    ...(entry.variantIds ? {variantIds: entry.variantIds} : {}),
     sets: [],
   };
   if (block.format === "amrap") {
@@ -150,7 +167,7 @@ export function prefillSessionResult(source, catalog) {
   }
   const selected = [...new Set(source.movementIds || [])].map(id => byId.get(id)).filter(Boolean);
   const generalAliases = movementAliases(catalog);
-  for (const [alias, entry] of movementAliases(selected)) if (entry) generalAliases.set(alias, entry);
+  for (const [alias, variants] of movementAliases(selected)) generalAliases.set(alias, variants);
   let remaining = RESULT_LIMITS.movements,
     setsRemaining = RESULT_LIMITS.sets;
   const blocks = [];
@@ -171,8 +188,8 @@ export function prefillSessionResult(source, catalog) {
     const names = new Map(byName);
     for (const entry of referenced) names.set(normalize(entry.name), entry);
     const aliases = referenced.length ? movementAliases(referenced) : generalAliases;
-    for (const [alias, entry] of aliases)
-      if (entry && (referenced.length || !names.has(alias))) names.set(alias, entry);
+    for (const [alias, variants] of aliases)
+      if (referenced.length || !names.has(alias)) names.set(alias, movementForAlias(variants));
     const candidates = Array.isArray(part.mouvements)
       ? part.mouvements.map(m => ({
           id: m.movement_id,
@@ -184,7 +201,7 @@ export function prefillSessionResult(source, catalog) {
     const known = candidates
       .map(c => ({candidate: c, entry: byId.get(c.id) || names.get(c.name)}))
       .filter(c => c.entry);
-    const recognized = new Set(known.map(({entry}) => entry.id));
+    const recognized = new Set(known.flatMap(({entry}) => entry.variantIds || [entry.id]));
     for (const entry of referenced) {
       if (!recognized.has(entry.id)) known.push({candidate: {reps: ""}, entry});
     }

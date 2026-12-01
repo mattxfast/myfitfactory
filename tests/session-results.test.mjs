@@ -451,6 +451,46 @@ test("Préremplissage conservateur et répartition d’un AMRAP confirmé", () =
   );
 });
 
+test("WOD de box : les mouvements ambigus restent à préciser dans le bloc Technique", () => {
+  const catalog = [
+    ["clean-power", "Clean / power"],
+    ["clean-squat", "Clean / squat"],
+    ["jerk", "Jerk"],
+    ["snatch-power", "Snatch / power"],
+    ["snatch-squat", "Snatch / squat"],
+  ].map(([id, name]) => ({id, name, category: "lift", measurement_method: "load"}));
+  const source = {
+    movementIds: ["clean-power", "clean-squat", "jerk"],
+    blocks: [
+      {
+        type: "warmup",
+        text: "10 min\nCardio facile, mobilité spécifique, activation et montées progressives sans fatigue.",
+      },
+      {
+        type: "technique",
+        text: "15 min\nTrajectoire et réception, repos 90–120 s.\n• 5×2 Clean @ 60–65 kg\n\n15 min\nDepuis rack : dip vertical et verrouillage stable.\n• 5×2 Jerk @ 50–55 kg\n\n15 min\n• 5×5 Snatch @ 50–55 kg",
+      },
+      {type: "metcon", text: "EMOM · 15 min · Time cap 15 min"},
+    ],
+  };
+  const blocks = prefillSessionResult(source, catalog);
+  assert.deepEqual(
+    blocks.map(block => block.type),
+    ["technique", "metcon"]
+  );
+  assert.deepEqual(
+    blocks[0].movements.map(move => [move.movement_name, move.movement_id, move.variantIds, move.sets]),
+    [
+      ["Clean", undefined, ["clean-power", "clean-squat"], Array(5).fill({reps: 2})],
+      ["Jerk", "jerk", undefined, Array(5).fill({reps: 2})],
+      ["Snatch", undefined, ["snatch-power", "snatch-squat"], Array(5).fill({reps: 5})],
+    ]
+  );
+  const [unambiguous] = prefillSessionResult({...source, movementIds: ["clean-squat", "jerk"]}, catalog);
+  assert.equal(unambiguous.movements[0].movement_id, "clean-squat");
+  assert.equal(unambiguous.movements[0].variantIds, undefined);
+});
+
 test("suggestions de PR : mouvement et RM identiques, meilleure série réellement saisie", () => {
   const catalog = [
     {id: "squat", name: "Squat", measurement_method: "force"},

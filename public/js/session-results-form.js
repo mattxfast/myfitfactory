@@ -159,7 +159,7 @@ function serializeResultBlock(block) {
       movements: movements
         .filter(move => move.movement_id)
         .map(move => {
-          const {planned_movement_id, sets, per_round, ...identity} = move,
+          const {planned_movement_id, variantIds, sets, per_round, ...identity} = move,
             target = measuredResultFields(per_round);
           return {
             ...measuredResultFields(identity),
@@ -277,16 +277,21 @@ function renderSessionResultMovement(block, move, index, choices) {
   const {SET_FIELDS, resultRoundFields, resultSetFields} = resultData,
     entry = movementCatalog.find(m => m.id === move.movement_id) || move,
     title = move.movement_name || "",
+    variants = move.variantIds,
     fields = resultSetFields(block.type, entry),
     target = resultRoundFields(block.type, entry),
     sets = move.sets,
-    options =
-      move.movement_id && !Object.hasOwn(choices, move.movement_id) ? {[move.movement_id]: title, ...choices} : choices;
+    options = variants
+      ? {...Object.fromEntries(variants.map(id => [id, choices[id]])), ...choices}
+      : move.movement_id && !Object.hasOwn(choices, move.movement_id)
+        ? {[move.movement_id]: title, ...choices}
+        : choices,
+    placeholder = variants ? `${title} · Choisir la variante` : "Choisir un mouvement";
   return `<section class="session-result-movement" data-result-move="${index}">
-    <div class="session-result-head"><label>Mouvement<select data-result-movement-select><option value="" disabled${move.movement_id ? "" : " selected"}>Choisir un mouvement</option>${resultOptions(options, move.movement_id, null)}</select></label>${resultAction("remove-movement", "Supprimer le mouvement " + (title || index + 1), "×")}</div>
+    <div class="session-result-head"><label>Mouvement<select data-result-movement-select${variants ? " required" : ""}><option value="" disabled${move.movement_id ? "" : " selected"}>${esc(placeholder)}</option>${resultOptions(options, move.movement_id, null)}</select></label>${resultAction("remove-movement", "Supprimer le mouvement " + (title || index + 1), "×")}</div>
     ${move.replaced_movement_name ? `<p class="hint">Remplace ${esc(move.replaced_movement_name)}</p>` : ""}
     ${
-      move.movement_id
+      move.movement_id || variants
         ? `
       ${block.format === "amrap" && target.length ? `<fieldset class="session-result-round"><legend>Quantité par tour</legend><div class="session-result-grid">${target.map(key => `<label>${SET_FIELDS[key].label}${resultNumber("per_round", key, SET_FIELDS[key], move.per_round?.[key])}</label>`).join("")}</div></fieldset>` : ""}
       ${
@@ -404,7 +409,8 @@ sessionResultEditor.onchange = event => {
   if (input.hasAttribute("data-result-movement-select")) {
     const entry = movementCatalog.find(m => m.id === input.value);
     if (!entry || entry.id === move.movement_id) return;
-    const prior = move.planned_movement_id || move.replaces_movement_id || move.movement_id,
+    const selectingVariant = move.variantIds?.includes(entry.id),
+      prior = move.planned_movement_id || move.replaces_movement_id || move.movement_id,
       priorName = movementCatalog.find(m => m.id === prior)?.name || move.replaced_movement_name || move.movement_name;
     Object.assign(move, {
       movement_id: entry.id,
@@ -413,10 +419,18 @@ sessionResultEditor.onchange = event => {
       category: entry.category,
       replaces_movement_id: prior && prior !== entry.id ? prior : null,
       replaced_movement_name: prior && prior !== entry.id ? priorName : null,
-      sets: move.sets.length ? move.sets.map(() => ({})) : [{}],
+      sets: selectingVariant
+        ? move.sets.map(set => keepResultFields(set, resultData.resultSetFields(block.type, entry)))
+        : move.sets.length
+          ? move.sets.map(() => ({}))
+          : [{}],
       rpe: null,
       technique: null,
     });
+    if (move.variantIds) {
+      delete move.variantIds;
+      if (selectingVariant) move.planned_movement_id = entry.id;
+    }
     if (move.per_round)
       move.per_round = keepResultFields(move.per_round, resultData.resultRoundFields(block.type, entry));
     sessionResultState.touched = true;
