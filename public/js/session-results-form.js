@@ -207,7 +207,7 @@ function resultNumber(group, key, config, value, label = config.label) {
   return `<input type="number" data-result-group="${group}" data-result-field="${key}" min="${config.min ?? 0}" max="${config.max}" step="${config.step}" inputmode="${config.step === 1 ? "numeric" : "decimal"}" aria-label="${esc(label)}" value="${esc(value ?? "")}" />`;
 }
 const resultAction = (action, title, text, extra = "") =>
-  `<button type="button" class="smallbtn" data-result-action="${action}" aria-label="${esc(title)}"${extra}>${esc(text)}</button>`;
+  `<button type="button" class="smallbtn${action.startsWith("remove-") ? " delete" : ""}" data-result-action="${action}" aria-label="${esc(title)}"${extra}>${esc(text)}</button>`;
 function resultTimeCap(seconds) {
   return `<label>Time cap (min)${resultNumber("minutes", "time_cap_seconds", {label: "Time cap (min)", max: 1440, min: 0.01, step: "any"}, seconds == null ? null : Number((seconds / 60).toFixed(4)))}</label>`;
 }

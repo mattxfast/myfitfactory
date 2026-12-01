@@ -142,14 +142,13 @@ function refreshSessionCommonWod() {
   fillWodOptions(fields.program_id.value, fields.wod_id.value);
   applyPlannedSessionNote();
 }
-// Mouvements (catalogue pour un WOD de box ou « hors programme ») et score selon le WOD choisi.
+// Mouvements et score selon le WOD choisi.
 function syncSessionWod(session = null) {
   const f = $("#sessionform"),
     boxWod = selectedBoxWod(),
     dailyWod = selectedDailyWod(),
     box = $("#sessionmovementchecks");
-  // WOD de box, WOD du jour ou « Autres » : tous les mouvements du catalogue ; sinon ceux du programme (ou le
-  // catalogue s’il n’en a pas).
+  // Pour un WOD programmé, afficher d’abord les mouvements du programme, puis le reste du catalogue.
   renderSessionMovementChecks(
     boxWod || dailyWod || f.elements.wod_id.value === "other" ? "none" : f.elements.program_id.value,
     f.elements.session_id.value
@@ -386,7 +385,7 @@ function readSessionScore() {
 }
 // Mouvement du programme correspondant à un mouvement du catalogue (même identifiant de catalogue ou même nom).
 const sameMovement = (pm, cm) =>
-  pm.catalog_movement_id === cm.id || pm.name.trim().toLowerCase() === cm.name.trim().toLowerCase();
+  pm.catalog_movement_id === cm.id || (!!cm.name && pm.name.trim().toLowerCase() === cm.name.trim().toLowerCase());
 function renderSessionMovementChecks(pid, sessionId = "") {
   const box = $("#sessionmovementchecks"),
     programItems = (movementsByProgram[pid] || []).filter(
@@ -395,32 +394,31 @@ function renderSessionMovementChecks(pid, sessionId = "") {
     fromCatalog = !programItems.length,
     items = fromCatalog ? movementCatalog : programItems,
     field = fromCatalog ? "catalog_movement_ids" : "movement_ids",
-    // Programme avec mouvements à travailler : les mouvements propres au WOD choisi (ou déjà cochés dans la
-    // séance) qui n’y figurent pas sont ajoutés en fin de liste.
-    wod = (wodsByProgram[pid] || []).find(w => w.id === $("#sessionform").elements.wod_id.value),
-    extraIds = fromCatalog
-      ? []
-      : [
-          ...(wod?.movement_ids || []),
-          ...catalogChecks.filter(c => sessionId && c.session_id === sessionId).map(c => c.catalog_movement_id),
-        ],
-    extras = movementCatalog.filter(cm => extraIds.includes(cm.id) && !programItems.some(pm => sameMovement(pm, cm))),
-    // Cases déjà cochées dans le formulaire ouvert (changement de date ou de WOD) : gardées.
-    ticked = new Set([...box.querySelectorAll("input:checked")].map(x => x.name + ":" + x.value)),
+    extras = fromCatalog ? [] : movementCatalog.filter(cm => !programItems.some(pm => sameMovement(pm, cm))),
+    storedProgram = new Set(movementChecks.filter(c => c.session_id === sessionId).map(c => c.movement_id)),
+    storedCatalog = new Set([
+      ...catalogChecks.filter(c => c.session_id === sessionId).map(c => c.catalog_movement_id),
+      ...sessionResultCatalogExtras(editedSession).map(m => m.movement_id),
+    ]),
+    // Les choix dans le formulaire priment sur les cases enregistrées lors d’un nouveau rendu.
+    draft = new Map([...box.querySelectorAll('input[type="checkbox"]')].map(i => [i.name + ":" + i.value, i.checked])),
+    checked = (field, id, fallback) => draft.get(field + ":" + id) ?? fallback,
+    checkedProgram = m => checked("movement_ids", m.id, storedProgram.has(m.id)),
+    checkedCatalog = m => checked("catalog_movement_ids", m.id, storedCatalog.has(m.id)),
+    fromPreviousProgram = fromCatalog ? Object.values(movementsByProgram).flat().filter(checkedProgram) : [],
     isChecked = m =>
-      ticked.has(field + ":" + m.id) ||
-      (fromCatalog
-        ? catalogChecks.some(c => c.session_id === sessionId && c.catalog_movement_id === m.id) ||
-          // Séance « Autres » enregistrée avec des mouvements du programme : retrouvés dans la liste complète.
-          movementChecks.some(
-            c =>
-              c.session_id === sessionId &&
-              Object.values(movementsByProgram)
-                .flat()
-                .some(pm => pm.id === c.movement_id && pm.catalog_movement_id === m.id)
+      fromCatalog
+        ? checked(
+            "catalog_movement_ids",
+            m.id,
+            storedCatalog.has(m.id) || fromPreviousProgram.some(pm => sameMovement(pm, m))
           )
-        : movementChecks.some(c => c.session_id === sessionId && c.movement_id === m.id));
-  $("#sessionmovementsection").hidden = !items.length;
+        : checked(
+            "movement_ids",
+            m.id,
+            storedProgram.has(m.id) || movementCatalog.some(cm => sameMovement(m, cm) && checkedCatalog(cm))
+          );
+  $("#sessionmovementsection").hidden = !(items.length || extras.length);
   box.innerHTML =
     items
       .map(
@@ -431,7 +429,7 @@ function renderSessionMovementChecks(pid, sessionId = "") {
     extras
       .map(
         m =>
-          `<label class="movement-check"><input type="checkbox" name="catalog_movement_ids" value="${esc(m.id)}" ${ticked.has("catalog_movement_ids:" + m.id) || catalogChecks.some(c => c.session_id === sessionId && c.catalog_movement_id === m.id) ? "checked" : ""}><span>${esc(m.name)}</span></label>`
+          `<label class="movement-check"><input type="checkbox" name="catalog_movement_ids" value="${esc(m.id)}" ${checkedCatalog(m) ? "checked" : ""}><span>${esc(m.name)}</span></label>`
       )
       .join("");
 }

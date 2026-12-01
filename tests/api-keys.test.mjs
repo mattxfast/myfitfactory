@@ -473,14 +473,12 @@ test("V3.1 : conservation des scores et des deux listes de mouvements, changemen
   assert.equal(added.status, 200);
   assert.deepEqual(await sessionChecks(id), {program: [first.data.id], catalog: [movement.data.id]});
 
-  const wrongScore = {wod_id: anotherWod.data.id, catalog_movement_ids: []};
-  for (const fields of [wrongScore, {...wrongScore, score_value: null, catalog_movement_ids: [movement.data.id]}]) {
-    const rejected = await editSession(writer.token, id, added.data.edit_version, fields);
-    assert.equal(rejected.status, 400, JSON.stringify(rejected.data));
-  }
+  const wrongScore = {wod_id: anotherWod.data.id, catalog_movement_ids: [movement.data.id]};
+  const rejected = await editSession(writer.token, id, added.data.edit_version, wrongScore);
+  assert.equal(rejected.status, 400, JSON.stringify(rejected.data));
   const moved = await editSession(writer.token, id, added.data.edit_version, {...wrongScore, score_value: null});
   assert.equal(moved.status, 200, JSON.stringify(moved.data));
-  assert.deepEqual(await sessionChecks(id), {program: [first.data.id], catalog: []});
+  assert.deepEqual(await sessionChecks(id), {program: [first.data.id], catalog: [movement.data.id]});
   const stored = await ownedSession(id);
   assert.equal(stored.wod_id, anotherWod.data.id);
   assert.equal(stored.score_value, null);

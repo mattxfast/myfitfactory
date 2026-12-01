@@ -2066,8 +2066,6 @@ async function movementCheckStatements(
   programId,
   ids = [],
   catalogIds = [],
-  anyMovement = false,
-  wodId = null,
   requireValid = false,
   {version, apiEditable = false, replaceProgram = true, replaceCatalog = true} = {}
 ) {
@@ -2083,36 +2081,16 @@ async function movementCheckStatements(
       .all();
     validIds.push(...rows.results.map(row => row.id));
   }
-  // Sans mouvement à travailler dans le programme, ou pour un WOD « Autres » (anyMovement), la séance peut cocher
-  // n'importe quel mouvement du catalogue.
-  const validCatalogIds = [];
-  const hasProgramMovements =
-    !anyMovement &&
-    (await env.DB.prepare("SELECT 1 FROM program_movements WHERE program_id=? LIMIT 1").bind(programId).first());
-  // Programme avec mouvements à travailler : seuls les mouvements du catalogue propres au WOD sont acceptés en plus.
-  const wodCatalogIds =
-    hasProgramMovements && wodId
-      ? new Set(
-          (
-            await env.DB.prepare("SELECT catalog_movement_id FROM program_wod_movements WHERE wod_id=?")
-              .bind(wodId)
-              .all()
-          ).results.map(x => x.catalog_movement_id)
-        )
-      : null;
-  if (wodCatalogIds?.size)
-    validCatalogIds.push(...[...new Set(catalogIds.map(String))].filter(id => wodCatalogIds.has(id)));
-  if (!hasProgramMovements) {
-    const uniqueCatalogIds = [...new Set(catalogIds.map(String).filter(Boolean))].slice(0, 200);
-    for (let offset = 0; offset < uniqueCatalogIds.length; offset += 100) {
-      const chunk = uniqueCatalogIds.slice(offset, offset + 100);
-      const rows = await env.DB.prepare(
-        "SELECT id FROM movement_catalog WHERE id IN (" + chunk.map(() => "?").join(",") + ")"
-      )
-        .bind(...chunk)
-        .all();
-      validCatalogIds.push(...rows.results.map(row => row.id));
-    }
+  const validCatalogIds = [],
+    uniqueCatalogIds = [...new Set(catalogIds.map(String).filter(Boolean))].slice(0, 200);
+  for (let offset = 0; offset < uniqueCatalogIds.length; offset += 100) {
+    const chunk = uniqueCatalogIds.slice(offset, offset + 100);
+    const rows = await env.DB.prepare(
+      "SELECT id FROM movement_catalog WHERE id IN (" + chunk.map(() => "?").join(",") + ")"
+    )
+      .bind(...chunk)
+      .all();
+    validCatalogIds.push(...rows.results.map(row => row.id));
   }
   if (requireValid && (validIds.length !== new Set(ids).size || validCatalogIds.length !== new Set(catalogIds).size))
     return null;
@@ -2349,8 +2327,6 @@ async function editApiSession(r, e, userId, id, adminEmail) {
       body.movement_ids ?? merge("movement_ids", storedProgram?.results.map(row => row.movement_id) || []),
       body.catalog_movement_ids ??
         merge("catalog_movement_ids", storedCatalog?.results.map(row => row.catalog_movement_id) || []),
-      w.name === "__AUTRES__",
-      wodId,
       true,
       {version, apiEditable: true, replaceProgram, replaceCatalog}
     );
@@ -6545,7 +6521,7 @@ async function api(r, e, p, ctx = null, apiUser = null) {
     if (date > localToday()) return json({error: "Impossible d’enregistrer une séance à une date future."}, 400);
     const pid = b.program_id === "none" ? await fallbackProgramId(e, u.id) : b.program_id;
     let wid = b.wod_id;
-    const isOther = wid === "other"; // WOD « Autres » : tous les mouvements du catalogue
+    const isOther = wid === "other";
     const act = await activeSessionActivity(e, b.activity_id, adminEmail),
       duration = Number(b.duration_minutes);
     if (!act || !Number.isInteger(duration) || duration < 1 || duration > 600)
@@ -6594,8 +6570,6 @@ async function api(r, e, p, ctx = null, apiUser = null) {
         pid,
         Array.isArray(b.movement_ids) ? b.movement_ids : defaultFocus?.movement_ids || [],
         Array.isArray(b.catalog_movement_ids) ? b.catalog_movement_ids : defaultFocus?.catalog_movement_ids || [],
-        isOther,
-        w.id,
         Boolean(apiUser)
       );
     if (!checks) return json({error: "Mouvement inconnu ou non autorisé pour ce WOD."}, 400);
@@ -6676,7 +6650,7 @@ async function api(r, e, p, ctx = null, apiUser = null) {
     if (b.session_date < program.start || b.session_date > program.end)
       return json({error: "La date de la séance doit être comprise dans la période du programme."}, 400);
     let wid = b.wod_id;
-    const isOther = wid === "other"; // WOD « Autres » : tous les mouvements du catalogue
+    const isOther = wid === "other";
     if (wid === "other") {
       let w = await e.DB.prepare("SELECT id FROM program_wods WHERE program_id=? AND user_id=? AND name='__AUTRES__'")
         .bind(b.program_id, u.id)
@@ -6733,8 +6707,6 @@ async function api(r, e, p, ctx = null, apiUser = null) {
       explicitCatalog
         ? b.catalog_movement_ids
         : merge("catalog_movement_ids", storedCatalog?.results.map(row => row.catalog_movement_id) || []),
-      isOther,
-      w.id,
       false,
       {version: nextVersion}
     );

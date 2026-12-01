@@ -320,6 +320,19 @@ function weekDetailRow(label, count, isCardio = false, target = null) {
   return `<article class="weekwod card${count ? " done" : ""}${isCardio ? " weekwod-cardio" : ""}"><b>${esc(label)}</b><div class="weekcount"><strong${title}>${esc(value)}</strong></div></article>`;
 }
 // Détail : cardio et mouvements du programme ou du catalogue cochés dans les séances.
+// Les anciennes séances détaillées pouvaient conserver un mouvement sans l’ajouter au Focus.
+function sessionResultCatalogExtras(session) {
+  const result = session?.detailed_result;
+  if (!result) return [];
+  const programMovements = movementsByProgram[session.program_id] || [];
+  return result.blocks
+    .flatMap(block => block.movements)
+    .filter(
+      move =>
+        result.focus_overrides?.catalog_movement_ids?.[move.movement_id] !== false &&
+        !programMovements.some(m => sameMovement(m, {id: move.movement_id, name: move.movement_name}))
+    );
+}
 function weekDetailSection(week, programMovements, folded, showCardio, cardioTarget) {
   // Avec un programme : ses mouvements (y compris ceux à zéro), plus tout autre mouvement coché dans les séances.
   // Sans programme (ou programme sans mouvement) : uniquement les mouvements cochés dans les séances de la semaine.
@@ -333,24 +346,19 @@ function weekDetailSection(week, programMovements, folded, showCardio, cardioTar
   for (const m of programMovements)
     if (!items.has(key(m.name))) items.set(key(m.name), {movement: {name: m.name}, count: 0, base: true});
   for (const s of week) {
-    const names = new Set(
-      [
-        ...movementChecks
-          .filter(c => c.session_id === s.id)
-          .map(c => allProgramMovements.find(m => m.id === c.movement_id)?.name),
-        ...catalogChecks
-          .filter(c => c.session_id === s.id)
-          .map(c => movementCatalog.find(m => m.id === c.catalog_movement_id)?.name),
-      ]
-        .filter(Boolean)
-        .map(key)
-    );
-    for (const k of names) {
-      if (!items.has(k)) {
-        const name =
-          allProgramMovements.find(m => key(m.name) === k)?.name || movementCatalog.find(m => key(m.name) === k)?.name;
-        items.set(k, {movement: {name}, count: 0, base: false});
-      }
+    const names = [
+      ...movementChecks
+        .filter(c => c.session_id === s.id)
+        .map(c => allProgramMovements.find(m => m.id === c.movement_id)?.name),
+      ...catalogChecks
+        .filter(c => c.session_id === s.id)
+        .map(c => movementCatalog.find(m => m.id === c.catalog_movement_id)?.name),
+      ...sessionResultCatalogExtras(s).map(
+        move => movementCatalog.find(m => m.id === move.movement_id)?.name || move.movement_name
+      ),
+    ].filter(Boolean);
+    for (const [k, name] of new Map(names.map(name => [key(name), name]))) {
+      if (!items.has(k)) items.set(k, {movement: {name}, count: 0, base: false});
       items.get(k).count++;
     }
   }

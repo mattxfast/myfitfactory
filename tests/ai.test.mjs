@@ -208,8 +208,11 @@ test("WOD de programme : mouvements à travailler, repris par l'IA et acceptés 
   assert.equal(session.status, 200, JSON.stringify(session.data));
   const week = (await alice.get(`/week-data?from=${mondayOf(today())}&to=${addDays(mondayOf(today()), 6)}`)).data;
   assert.deepEqual(
-    week.catalogChecks.filter(c => c.session_id === session.data.id).map(c => c.catalog_movement_id),
-    [squatId]
+    week.catalogChecks
+      .filter(c => c.session_id === session.data.id)
+      .map(c => c.catalog_movement_id)
+      .sort(),
+    [squatId, deadliftId].sort()
   );
 });
 

@@ -277,7 +277,7 @@ function renderFitness() {
 }
 const FITNESS_TABS = [
   ["forme", "Forme"],
-  ["records", "Records"],
+  ["records", "PR"],
   ["bilans", "Bilans"],
 ];
 function fitnessTab() {
@@ -327,7 +327,7 @@ function renderPrs() {
   // Une rubrique par famille ayant des mouvements au catalogue (même sans PR), avec son bouton ＋.
   const withMovements = new Set([...movementCatalog.map(movementCategory), ...items.map(x => x.category)]),
     families = Object.keys(movementCategoryLabels).filter(category => withMovements.has(category));
-  // Onglet « Mon fitness » : trois sous-onglets (Forme, Records, Bilans), le dernier ouvert est mémorisé.
+  // Onglet « Mon fitness » : trois sous-onglets (Forme, PR, Bilans), le dernier ouvert est mémorisé.
   const tab = fitnessTab(),
     content =
       tab === "forme"

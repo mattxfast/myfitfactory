@@ -105,22 +105,12 @@ export async function detailedFocus(db, result, programId, wodId, anyMovement) {
           .bind(programId)
           .all()
       ).results;
-  const extra = program.length
-    ? new Set(
-        (
-          await db.prepare("SELECT catalog_movement_id FROM program_wod_movements WHERE wod_id=?").bind(wodId).all()
-        ).results.map(row => row.catalog_movement_id)
-      )
-    : null;
   for (const [id, name] of actual) {
-    if (!extra) focus.catalog_movement_ids.push(id);
-    else {
-      const match = program.find(
-        m => !m.archived && (m.catalog_movement_id === id || m.name.trim().toLowerCase() === name.trim().toLowerCase())
-      );
-      if (match) focus.movement_ids.push(match.id);
-      else if (extra.has(id)) focus.catalog_movement_ids.push(id);
-    }
+    const match = program.find(
+      m => !m.archived && (m.catalog_movement_id === id || m.name.trim().toLowerCase() === name.trim().toLowerCase())
+    );
+    if (match) focus.movement_ids.push(match.id);
+    else focus.catalog_movement_ids.push(id);
   }
   return focus;
 }

@@ -194,6 +194,8 @@ test("Hybride #1 : volumes, remplacements, Focus, prévisionnel inchangé et lec
   assert.equal(saved.detailed_result.blocks[0].movements[0].technique, undefined);
   assert.equal(saved.detailed_result.feeling, undefined);
   assert.deepEqual(await checked(id), [checks.snatch, checks.front, checks.butterfly].sort());
+  const catalogChecks = (await ok(athlete.get(week))).catalogChecks.filter(row => row.session_id === id);
+  assert.deepEqual(catalogChecks.map(row => row.catalog_movement_id).sort(), [moves.burpees, moves.ski].sort());
   const context = await ok(api("GET", `/coaching-context?date=${date}&program_id=${program}`));
   assert.equal(context.week.completed_sessions.find(s => s.id === id).detailed_result_summary.total_tonnage_kg, 2555);
   assert.equal(context.recent.sessions.find(s => s.id === id).actual_comment, "Séance adaptée");
