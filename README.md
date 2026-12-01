@@ -42,6 +42,7 @@ Une planification n'est pas une séance réalisée : elle sert de repère dans l
 - Les consignes de coaching s’affichent dans une carte identique aux lignes de WOD du programme.
 - Avant leur date de début, les programmes datés ont une bordure en pointillés. Ils sont grisés et portent la mention « Terminé » à partir du lendemain de leur date de fin. Pour un programme suivi, les dates de l’athlète s’appliquent. Les cartes restent consultables.
 - Ajout de WOD réutilisables dans chaque programme. Sans WOD ni mouvement, les rubriques du programme affichent « Pas de WOD pour cette programmation » et « Pas de mouvement pour cette programmation », au style d’une ligne de rubrique.
+- La liste des WOD présente leur descriptif en texte. Les cinq blocs du contenu se trouvent dans « Programmation hebdomadaire », pour chaque semaine.
 - Description du contenu prévu (fenêtre d'ajout en blocs encadrés, comme l'enregistrement d'une séance : « WOD » — nom, contenu — et « Programmation » — entraînement suivi). L'activité associée et la durée par défaut sont masquées pour l'instant dans le formulaire de WOD : un nouveau WOD reçoit l'activité par défaut et sa durée, un WOD existant garde les siennes.
 - Réorganisation des WOD via le bouton ⇅ du titre de rubrique (mode « Réorganiser » qui affiche les flèches ↑ ↓).
 - Un WOD ou un programme qui a déjà une séance réalisée ne peut plus être supprimé.
