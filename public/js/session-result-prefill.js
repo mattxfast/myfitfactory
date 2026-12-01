@@ -77,6 +77,39 @@ function fromBullet(line, names) {
   return null;
 }
 
+function movementAliases(entries) {
+  const aliases = new Map();
+  for (const entry of entries) {
+    const full = normalize(entry.name),
+      alias = full.split(/\s*\/\s*/)[0];
+    if (alias !== full) aliases.set(alias, aliases.has(alias) ? null : entry);
+  }
+  return aliases;
+}
+
+function textMovements(text, names, allowMentions) {
+  const keys = [...names.keys()].filter(name => name && names.get(name)).sort((a, b) => b.length - a.length);
+  const lines = String(text || "").split("\n");
+  const bullets = lines.map(line => fromBullet(line, keys));
+  if (!allowMentions || !keys.length) return bullets.filter(Boolean);
+  // En texte libre, reconnaître les noms entiers sans déduire de mesures d'une ligne ambiguë.
+  const terms = keys.map(name => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  const movement = new RegExp(`(?<![\\p{L}\\p{N}])(${terms.join("|")})(?![\\p{L}\\p{N}])`, "gu");
+  const seen = new Set(bullets.filter(Boolean).map(({name}) => names.get(name).id));
+  return lines.flatMap((line, index) => {
+    if (bullets[index]) return [bullets[index]];
+    if (/^\s*↳/.test(line)) return [];
+    const mentions = [];
+    for (const [, name] of normalize(line).matchAll(movement)) {
+      const {id} = names.get(name);
+      if (seen.has(id)) continue;
+      seen.add(id);
+      mentions.push({name, reps: ""});
+    }
+    return mentions;
+  });
+}
+
 function makeMove(entry, reps, charge, block) {
   const allowed = resultSetFields(block.type, entry),
     sequence = /^(\d+)\s*[x×]\s*(\d+)$/.exec(reps),
@@ -115,6 +148,9 @@ export function prefillSessionResult(source, catalog) {
     const key = normalize(movement.name);
     byName.set(key, byName.has(key) ? null : movement);
   }
+  const selected = [...new Set(source.movementIds || [])].map(id => byId.get(id)).filter(Boolean);
+  const generalAliases = movementAliases(catalog);
+  for (const [alias, entry] of movementAliases(selected)) if (entry) generalAliases.set(alias, entry);
   let remaining = RESULT_LIMITS.movements,
     setsRemaining = RESULT_LIMITS.sets;
   const blocks = [];
@@ -133,15 +169,10 @@ export function prefillSessionResult(source, catalog) {
       .map(id => byId.get(id))
       .filter(Boolean);
     const names = new Map(byName);
-    const aliases = new Map();
-    for (const entry of referenced) {
-      const full = normalize(entry.name);
-      names.set(full, entry);
-      const alias = full.split(/\s*\/\s*/)[0];
-      if (alias !== full) aliases.set(alias, aliases.has(alias) ? null : entry);
-    }
-    for (const [alias, entry] of aliases) if (entry) names.set(alias, entry);
-    const keys = [...names.keys()].sort((a, b) => b.length - a.length);
+    for (const entry of referenced) names.set(normalize(entry.name), entry);
+    const aliases = referenced.length ? movementAliases(referenced) : generalAliases;
+    for (const [alias, entry] of aliases)
+      if (entry && (referenced.length || !names.has(alias))) names.set(alias, entry);
     const candidates = Array.isArray(part.mouvements)
       ? part.mouvements.map(m => ({
           id: m.movement_id,
@@ -149,10 +180,7 @@ export function prefillSessionResult(source, catalog) {
           reps: normalize(m.reps),
           charge: m.charge,
         }))
-      : String(part.text || "")
-          .split("\n")
-          .map(line => fromBullet(line, keys))
-          .filter(Boolean);
+      : textMovements(part.text, names, !referenced.length);
     const known = candidates
       .map(c => ({candidate: c, entry: byId.get(c.id) || names.get(c.name)}))
       .filter(c => c.entry);

@@ -390,6 +390,41 @@ test("Préremplissage conservateur et répartition d’un AMRAP confirmé", () =
   assert.equal(actualShape[0].movements[0].movement_id, "lift-1");
   assert.deepEqual(actualShape[0].movements[0].sets, Array(6).fill({reps: 2}));
   assert.deepEqual(actualShape[1].movements[0].sets, Array(3).fill({reps: 5}));
+  const boxTechnique = prefillSessionResult(
+    {
+      movementIds: ["clean-1", "jerk-1", "bike-1"],
+      blocks: [{type: "technique", text: "Clean : 5 × 2 à 55 kg\nPuis Jerk — travail de placement"}],
+    },
+    [
+      {id: "clean-1", name: "Clean / power", category: "lift", measurement_method: "load"},
+      {id: "jerk-1", name: "Jerk", category: "lift", measurement_method: "load"},
+      {id: "bike-1", name: "Bike", category: "engine", measurement_method: "distance"},
+    ]
+  );
+  assert.deepEqual(
+    boxTechnique.map(block => [block.type, block.movements.map(move => [move.movement_id, move.sets])]),
+    [
+      [
+        "technique",
+        [
+          ["clean-1", []],
+          ["jerk-1", []],
+        ],
+      ],
+    ]
+  );
+  const combinedTechnique = prefillSessionResult(
+    {blocks: [{type: "technique", text: "Complexe de Clean + Jerk\n↳ adapté : Bike"}]},
+    [
+      {id: "clean", name: "Clean", measurement_method: "load"},
+      {id: "jerk", name: "Jerk", measurement_method: "load"},
+      {id: "bike", name: "Bike", measurement_method: "distance"},
+    ]
+  );
+  assert.deepEqual(
+    combinedTechnique[0].movements.map(move => move.movement_id),
+    ["clean", "jerk"]
+  );
   const hybrid2 = prefillSessionResult(
     {
       blocks: [
