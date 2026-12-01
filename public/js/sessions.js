@@ -2,59 +2,70 @@
 // Scripts classiques chargés dans l’ordre par index.html (portée globale partagée) ; boot.js démarre l’application en dernier.
 
 let loadedSessionWeek = "";
-async function load() {
+async function load({startup = false} = {}) {
+  const owner = user?.id,
+    from = selectedWeekStart || mondayOf(today()),
+    weekPath = "/week-data?from=" + from + "&to=" + addDays(from, 6),
+    current = () => user?.id === owner && (selectedWeekStart || mondayOf(today())) === from;
+  const applyWeek = (p, w, prefs) => {
+    applyProgramData(p);
+    setPreferences(prefs);
+    applySessionWeek(w, from);
+    renderSessions();
+    renderWeek();
+  };
+  if (startup) {
+    performance.mark("mff-start");
+    const cached = ["/program-data", weekPath, "/preferences"].map(path => FFOffline.cached(path, owner));
+    if (cached.every(Boolean)) {
+      applyWeek(...cached);
+      performance.measure("mff-start-week-cached", "mff-start");
+    }
+  }
   try {
-    const from = selectedWeekStart || mondayOf(today()),
-      to = addDays(from, 6);
-    const [a, mc, p, w, pr, bx, prefs, tg, ci] = await Promise.all([
+    const primary = await Promise.all([api("/program-data"), api(weekPath), api("/preferences")]);
+    if (current()) {
+      applyWeek(...primary);
+      if (startup) performance.measure("mff-start-week-network", "mff-start");
+    }
+    loadCommonWod();
+    const [a, mc, pr, bx, tg, ci, wt] = await Promise.all([
       api("/activities"),
       api("/movement-catalog"),
-      api("/program-data"),
-      api("/week-data?from=" + from + "&to=" + to),
       api("/prs"),
       api("/boxes"),
-      api("/preferences"),
       api("/session-tags"),
       api("/coach-invites"),
+      api("/wod-types").catch(() => ({})),
     ]);
-    loadCommonWod();
-    try {
-      wodTypes = (await api("/wod-types")).types || [];
-    } catch {}
+    if (user?.id !== owner) return;
+    wodTypes = wt.types || [];
     coachInvites = ci.invites || [];
-    sessionTags = w.tags || [];
-    sharedPartners = w.sharedPartners || [];
+    applyInterface();
     pendingTags = tg.tags || [];
     activities = a.activities;
     movementCatalog = mc.movements;
-    applyProgramData(p);
-    loadedSessionWeek = from;
-    sessions = w.sessions;
-    movementChecks = w.checks;
-    catalogChecks = w.catalogChecks || [];
-    weeklyPlans = w.plans;
-    boxWods = rememberBoxWods(w.boxWods);
-    dailyWods = rememberDailyWods(w.dailyWods, from);
-    weekCompetition = !!w.flags.find(x => x.week_start === from)?.competition;
     prRecords = pr.records;
     setBoxes(bx);
-    setPreferences(prefs);
     maybeWelcomeBox();
     renderUserbar();
     fillProfileForm();
     $("#profileemail").value = user.email || "";
     renderSessions();
-    renderPrs();
-    loadFitness();
     renderPrograms();
     renderWeek();
+    if (!$("#view-prs").hidden) refreshPrScreen();
     if (!$("#view-nutrition").hidden) loadNutrition();
-    loadBenchmarks();
-    loadReportMonths();
-    if (isAdmin) loadAdmin();
+    if (!$("#view-admin").hidden) loadAdmin();
   } catch (e) {
-    toast(e.message);
+    if (user?.id === owner) toast(e.message);
   }
+}
+function refreshPrScreen() {
+  renderPrs();
+  loadFitness();
+  loadBenchmarks();
+  loadReportMonths();
 }
 function applyProgramData(p) {
   programs = p.programs;
@@ -67,13 +78,21 @@ async function refreshWodsOnResume() {
   if (document.hidden || !user || !loadedSessionWeek || refreshingWods) return;
   const owner = user.id;
   refreshingWods = true;
+  performance.mark("mff-resume");
   try {
-    const data = await api("/program-data");
-    if (user?.id !== owner) return;
+    const from = selectedWeekStart || mondayOf(today()),
+      [data, week] = await Promise.all([
+        api("/program-data"),
+        api("/week-data?from=" + from + "&to=" + addDays(from, 6)),
+      ]);
+    if (user?.id !== owner || (selectedWeekStart || mondayOf(today())) !== from) return;
     applyProgramData(data);
+    applySessionWeek(week, from);
     renderPrograms();
+    renderSessions();
     renderWeek();
-    await loadSessions();
+    performance.measure("mff-resume-week-network", "mff-resume");
+    loadCommonWod();
   } catch {
     // La copie déjà affichée reste consultable si le réseau ou la session n’est plus disponible.
   } finally {
@@ -86,20 +105,23 @@ async function loadSessions() {
     to = addDays(from, 6),
     [w, tg] = await Promise.all([api("/week-data?from=" + from + "&to=" + to), api("/session-tags")]);
   if (user?.id !== owner || (selectedWeekStart || mondayOf(today())) !== from) return;
+  pendingTags = tg.tags || [];
+  applySessionWeek(w, from);
+  renderSessions();
+  renderWeek();
+  loadCommonWod();
+}
+function applySessionWeek(w, from) {
   loadedSessionWeek = from;
   sessions = w.sessions;
   sessionTags = w.tags || [];
   sharedPartners = w.sharedPartners || [];
-  pendingTags = tg.tags || [];
-  loadCommonWod();
   movementChecks = w.checks;
   catalogChecks = w.catalogChecks || [];
   weeklyPlans = w.plans;
   boxWods = rememberBoxWods(w.boxWods);
   dailyWods = rememberDailyWods(w.dailyWods, from);
   weekCompetition = !!w.flags.find(x => x.week_start === from)?.competition;
-  renderSessions();
-  renderWeek();
 }
 async function loadPrs() {
   prRecords = (await api("/prs")).records;
@@ -120,14 +142,17 @@ function switchView(v) {
   $("#managernav").hidden = v !== "box";
   $("#adminnav").hidden = v !== "admin";
   $("#usernav").hidden = v === "box" || v === "admin";
-  if (v === "admin") showAdminPage();
+  if (v === "admin") {
+    showAdminPage();
+    loadAdmin();
+  }
   if (user) renderUserbar();
   if (v === "box") loadManagedBox();
   if (v === "programs" && hasCoachRole() && simpleInterface() && coachInvites.length)
     renderProgramNavigation($("#coaching-programs-tab"));
   if (v === "prs") {
     loadProgress();
-    loadReportMonths();
+    refreshPrScreen();
   }
   if (v === "nutrition") loadNutrition();
   if (v === "account" && !wasInAccount) loadApiKeys();

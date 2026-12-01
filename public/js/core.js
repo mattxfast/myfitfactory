@@ -240,7 +240,7 @@ function showApp() {
   // Première page pour tous (utilisateur, gestionnaire ou administrateur) : les séances.
   switchView("sessions");
   renderUserbar();
-  load();
+  load({startup: true});
 }
 document.querySelectorAll(".tab").forEach(
   b =>

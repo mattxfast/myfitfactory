@@ -1,7 +1,7 @@
 import {test, before, after} from "node:test";
 import assert from "node:assert/strict";
 import {startWorker, client, ADMIN_EMAIL, mondayOf, today, addDays} from "./helpers.mjs";
-import {summarizeSessionResult} from "../public/js/session-result-data.js";
+import {sessionRecordCandidates, summarizeSessionResult} from "../public/js/session-result-data.js";
 import {prefillSessionResult} from "../public/js/session-result-prefill.js";
 
 const reference = "2026-11-30",
@@ -415,4 +415,39 @@ test("Préremplissage conservateur et répartition d’un AMRAP confirmé", () =
       ["jerk-1", 4],
     ]
   );
+});
+
+test("suggestions de PR : mouvement et RM identiques, meilleure série réellement saisie", () => {
+  const catalog = [
+    {id: "squat", name: "Squat", measurement_method: "force"},
+    {id: "bike", name: "Bike", measurement_method: "distance"},
+  ];
+  const records = [
+    {movement_id: "squat", rep_count: 5, value: 100},
+    {movement_id: "squat", rep_count: 1, value: 160},
+  ];
+  const blocks = [
+    {
+      movements: [
+        {
+          movement_id: "squat",
+          per_round: {reps: 5, load_kg: 200},
+          sets: [
+            {reps: 5, load_kg: 100},
+            {reps: 5, load_kg: 105},
+            {reps: 5, load_kg: 110.25},
+            {reps: 1, load_kg: 150},
+            {reps: 3, load_kg: 100},
+            {reps: 21, load_kg: 200},
+            {reps: 2},
+          ],
+        },
+        {movement_id: "bike", sets: [{reps: 5, load_kg: 200}]},
+      ],
+    },
+  ];
+  assert.deepEqual(sessionRecordCandidates({blocks}, catalog, records), [
+    {movement_id: "squat", name: "Squat", rep_count: 5, value: 110.25, previous: 100},
+    {movement_id: "squat", name: "Squat", rep_count: 3, value: 100, previous: 0},
+  ]);
 });

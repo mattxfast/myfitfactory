@@ -598,6 +598,48 @@ function openPrForm(record = null, category = "") {
   }
   $("#prdialog").showModal();
 }
+async function suggestSessionRecords(result, date) {
+  if (!result?.blocks?.length) return;
+  const owner = user?.id;
+  const [records, resultData] = await Promise.all([api("/prs"), import("/js/session-result-data.js")]);
+  if (user?.id !== owner || $("#sessiondialog").open || $("#prdialog").open) return;
+  const candidates = resultData.sessionRecordCandidates(result, movementCatalog, records.records);
+  if (!candidates.length) return;
+  const dialog = $("#prsuggestionsdialog"),
+    list = $("#prsuggestions");
+  list.replaceChildren(
+    ...candidates.map(candidate => {
+      const row = document.createElement("p"),
+        label = document.createElement("span"),
+        button = document.createElement("button");
+      label.textContent =
+        candidate.name +
+        " · " +
+        candidate.rep_count +
+        " RM · " +
+        candidate.value +
+        " kg" +
+        (candidate.previous ? " (précédent : " + candidate.previous + " kg)" : " (premier record)");
+      button.type = "button";
+      button.className = "smallbtn";
+      button.textContent = "Ajouter ce record";
+      button.onclick = () => {
+        dialog.close();
+        openPrForm();
+        const f = $("#prform");
+        f.elements.movement_id.value = candidate.movement_id;
+        f.elements.record_date.value = date;
+        f.elements.value.value = candidate.value;
+        f.elements.rep_count.value = candidate.rep_count;
+        syncPrForm();
+        f.elements.value.step = "any"; // La saisie des séries accepte les fractions de kilogramme.
+      };
+      row.append(label, " ", button);
+      return row;
+    })
+  );
+  if (!dialog.open) dialog.showModal();
+}
 $("#closepr").onclick = () => $("#prdialog").close();
 $("#prform").elements.movement_id.onchange = syncPrForm;
 for (const name of ["fixed_kind", "fixed_distance", "fixed_time"]) $("#prform").elements[name].onchange = syncPrForm;

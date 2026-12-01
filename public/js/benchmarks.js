@@ -214,7 +214,12 @@ function drawBenchmark() {
   if (pool.length) f.benchmark_id.value = pool[Math.floor(Math.random() * pool.length)].id;
   showBenchmarkPreview();
 }
-function openBenchmarkDraw() {
+async function openBenchmarkDraw() {
+  if (!benchmarks.length) {
+    const data = await api("/benchmarks").catch(() => null);
+    if (data) benchmarks = data.benchmarks || [];
+  }
+  if ($("#benchdialog").open) return;
   const form = $("#benchform"),
     f = form.elements;
   form.reset();

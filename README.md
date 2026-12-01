@@ -362,3 +362,5 @@ Les assistants externes peuvent modifier un programme privé avec la permission
 `programs:edit`. L’API prépare un aperçu signé avant l’enregistrement et
 archive les modèles et mouvements retirés pour conserver l’historique.
 Consulter [le contrat d’intégration](docs/api-integrations.md#modifier-un-programme-privé).
+
+La semaine de Séances s’affiche en priorité au démarrage, avec sa dernière copie locale si disponible. Après une nouvelle séance, les séries de charge peuvent proposer un PR pour le même mouvement et le même nombre de répétitions. Le formulaire de PR est prérempli et l’athlète confirme l’enregistrement.

@@ -727,6 +727,7 @@ async function saveSession(event) {
     await load(); // recharge aussi les programmes (état « contient des séances »)
     renderWeek();
     toast(id ? "Séance modifiée." : "Séance enregistrée.");
+    if (!id) suggestSessionRecords(detailedResult, body.session_date).catch(() => {});
   } catch (x) {
     $("#sessionerror").textContent = x.message;
   } finally {

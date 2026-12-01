@@ -161,3 +161,29 @@ export function sessionResultOneRms(records, date) {
   }
   return oneRms;
 }
+
+// Une série réellement saisie se compare uniquement au même mouvement et au même RM.
+export function sessionRecordCandidates(result, catalog, records) {
+  const movements = new Map(catalog.map(movement => [movement.id, movement]));
+  const key = (id, reps) => id + ":" + reps;
+  const previous = new Map();
+  for (const record of records) {
+    const id = key(record.movement_id, record.rep_count);
+    previous.set(id, Math.max(previous.get(id) || 0, Number(record.value) || 0));
+  }
+  const candidates = new Map();
+  for (const block of result?.blocks || []) {
+    for (const movement of block.movements || []) {
+      const known = movements.get(movement.movement_id);
+      if (!known || !["load", "force"].includes(known.measurement_method)) continue;
+      for (const {reps, load_kg} of movement.sets || []) {
+        if (!Number.isInteger(reps) || reps < 1 || reps > 20 || !Number.isFinite(load_kg) || load_kg <= 0) continue;
+        const id = key(known.id, reps);
+        const best = previous.get(id) || 0;
+        if (load_kg <= best || load_kg <= (candidates.get(id)?.value || 0)) continue;
+        candidates.set(id, {movement_id: known.id, name: known.name, rep_count: reps, value: load_kg, previous: best});
+      }
+    }
+  }
+  return [...candidates.values()];
+}

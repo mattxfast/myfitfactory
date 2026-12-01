@@ -333,14 +333,22 @@ const FFOffline = (() => {
   }
 
   // ----- Lecture -----
+  function cached(path, userId) {
+    if (!userId || store.get(OWNER) !== userId) return null;
+    const data = store.get(CACHE + path);
+    return data ? withPending(path, data) : null;
+  }
+
   async function read(path, fetcher) {
+    const owner = store.get(OWNER);
     try {
       const data = await fetcher();
+      if (store.get(OWNER) !== owner) return data;
       setOffline(false);
       store.set(CACHE + path, data);
       return withPending(path, JSON.parse(JSON.stringify(data)));
     } catch (error) {
-      if (!isNetworkError(error)) throw error;
+      if (!isNetworkError(error) || store.get(OWNER) !== owner) throw error;
       setOffline(true);
       const cached = store.get(CACHE + path);
       if (cached) return withPending(path, cached);
@@ -443,5 +451,5 @@ const FFOffline = (() => {
     }, 20000);
     changed();
   }
-  return {init, read, write, flush, clear, setOwner, state};
+  return {init, cached, read, write, flush, clear, setOwner, state};
 })();
