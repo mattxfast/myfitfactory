@@ -9,7 +9,7 @@ dire « fais l'idée 7 ».
 - Nouvelle idée : l'ajouter dans la bonne rubrique avec le **numéro suivant le plus grand existant**.
 - *En italique* : la décision de Matt quand il y en a une.
 
-Prochain numéro libre : **94**
+Prochain numéro libre : **95**
 
 ## Fiabilité et exploitation
 
@@ -98,6 +98,7 @@ Prochain numéro libre : **94**
 - [x] **51.** WOD générés par l'IA enregistrés par bloc (échauffement, travail technique, force, metcon, finisher) et affichés par rubrique dans la fenêtre de détail, comme le planning des gestionnaires. — fait le 22/11/2026
 - [x] **52.** Bouton unique « Nouveau WOD » sur la page Séances : « Créer mon WOD » (formulaire en blocs, écrit à la main ou pré-rempli par l'IA) ou WOD de référence ; WOD modifiable tant qu'aucune séance n'y est rattachée, avec son type de score. — fait le 22/11/2026
 - [x] **53.** Fiabiliser le démarrage du Worker de test : de temps en temps (en local comme dans la GitHub Action), un fichier de tests échoue dès sa préparation (« fetch failed », réponse vide) et passe à la relance. Attendre que le Worker réponde vraiment avant de lancer les tests, et relancer son démarrage en cas d'échec. — fait le 22/11/2026 (tests/helpers.mjs : attente d'une réponse JSON de /api/me, 3 essais sur de nouveaux ports)
+- [ ] **94.** Revoir la présentation du choix de la box dans « Mon compte → Mes box » pour rendre la sélection plus lisible.
 
 ## Écartées
 
