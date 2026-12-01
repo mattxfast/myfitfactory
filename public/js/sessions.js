@@ -2,7 +2,7 @@
 // Scripts classiques chargés dans l’ordre par index.html (portée globale partagée) ; boot.js démarre l’application en dernier.
 
 let loadedSessionWeek = "";
-async function load({startup = false} = {}) {
+async function load({startup = false, canApply = null} = {}) {
   const owner = user?.id,
     from = selectedWeekStart || mondayOf(today()),
     weekPath = "/week-data?from=" + from + "&to=" + addDays(from, 6),
@@ -24,11 +24,12 @@ async function load({startup = false} = {}) {
   }
   try {
     const primary = await Promise.all([api("/program-data"), api(weekPath), api("/preferences")]);
+    if (canApply && !canApply()) return false;
     if (current()) {
       applyWeek(...primary);
       if (startup) performance.measure("mff-start-week-network", "mff-start");
     }
-    loadCommonWod();
+    const common = loadCommonWod();
     const [a, mc, pr, bx, tg, ci, wt] = await Promise.all([
       api("/activities"),
       api("/movement-catalog"),
@@ -38,7 +39,7 @@ async function load({startup = false} = {}) {
       api("/coach-invites"),
       api("/wod-types").catch(() => ({})),
     ]);
-    if (user?.id !== owner) return;
+    if (user?.id !== owner || (canApply && !canApply())) return false;
     wodTypes = wt.types || [];
     coachInvites = ci.invites || [];
     applyInterface();
@@ -49,23 +50,34 @@ async function load({startup = false} = {}) {
     setBoxes(bx);
     maybeWelcomeBox();
     renderUserbar();
-    fillProfileForm();
-    $("#profileemail").value = user.email || "";
+    if (!canApply) {
+      fillProfileForm();
+      $("#profileemail").value = user.email || "";
+    }
     renderSessions();
     renderPrograms();
     renderWeek();
-    if (!$("#view-prs").hidden) refreshPrScreen();
-    if (!$("#view-nutrition").hidden) loadNutrition();
-    if (!$("#view-admin").hidden) loadAdmin();
+    const visible = [];
+    if (!$("#view-prs").hidden) {
+      visible.push(refreshPrScreen());
+      if (canApply) visible.push(loadProgress());
+    }
+    if (!$("#view-nutrition").hidden) visible.push(loadNutrition());
+    if (!$("#view-admin").hidden) visible.push(loadAdmin());
+    if (canApply) {
+      if (!$("#view-box").hidden) visible.push(loadManagedBox());
+      if (!$("#view-account").hidden && !FFOffline.state().offline) visible.push(loadApiKeys());
+      await Promise.all([common, ...visible]);
+      return true;
+    }
   } catch (e) {
     if (user?.id === owner) toast(e.message);
+    return false;
   }
 }
 function refreshPrScreen() {
   renderPrs();
-  loadFitness();
-  loadBenchmarks();
-  loadReportMonths();
+  return Promise.all([loadFitness(), loadBenchmarks(), loadReportMonths()]);
 }
 function applyProgramData(p) {
   programs = p.programs;

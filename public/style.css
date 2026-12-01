@@ -315,6 +315,9 @@ html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
 }
+html:has(#dashboard:not([hidden])) {
+  overscroll-behavior-y: contain;
+}
 body {
   margin: 0;
   background: var(--bg);
@@ -640,6 +643,45 @@ label > input[type="date"] {
   max-width: 100%;
   min-height: 46px;
   text-align: left;
+}
+#pullrefresh {
+  position: fixed;
+  z-index: 20;
+  top: calc(10px + env(safe-area-inset-top));
+  left: 50%;
+  transform: translate(-50%, var(--pull-offset, 0));
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 24px);
+  width: max-content;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+  font-size: 13px;
+  pointer-events: none;
+}
+#pullrefresh[hidden] {
+  display: none;
+}
+#pullrefresh > span {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 14px;
+  border: 2px solid var(--line);
+  border-top-color: var(--ink);
+  border-radius: 50%;
+}
+#pullrefresh[data-state="loading"] > span {
+  animation: pull-refresh-spin 0.7s linear infinite;
+}
+@keyframes pull-refresh-spin {
+  to {
+    transform: rotate(1turn);
+  }
 }
 #toast {
   position: fixed;

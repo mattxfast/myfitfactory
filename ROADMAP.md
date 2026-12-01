@@ -9,7 +9,7 @@ dire « fais l'idée 7 ».
 - Nouvelle idée : l'ajouter dans la bonne rubrique avec le **numéro suivant le plus grand existant**.
 - *En italique* : la décision de Matt quand il y en a une.
 
-Prochain numéro libre : **93**
+Prochain numéro libre : **94**
 
 ## Fiabilité et exploitation
 
@@ -112,6 +112,7 @@ Prochain numéro libre : **93**
 
 ## Fait
 
+- [x] **93.** Actualiser les données en tirant vers le bas en haut de la page, sans quitter l’onglet ou la période en cours. — fait le 01/12/2026.
 - [x] **90.** Résultats détaillés facultatifs des séances, Focus issus du réalisé et contexte enrichi pour le coach. Publié le 30/11/2026 (`1875730`). Les blocs sont identifiés par leur type et les totaux se consultent dans l’historique.
 - [x] **25.** Logs du Worker, limitation des tentatives de connexion, bibliothèque Excel et polices hébergées dans l'app.
 - [x] **26.** Rappels par notification, mode hors ligne avec resynchronisation, chronomètre de WOD.
