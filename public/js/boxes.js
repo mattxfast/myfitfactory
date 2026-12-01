@@ -471,7 +471,8 @@ $("#boxwodform").elements.wod_date.onchange = syncBoxWodPlaceholder;
 $("#boxwodform").elements.type_id.onchange = syncBoxWodPlaceholder;
 $("#boxwodform").onsubmit = async e => {
   e.preventDefault();
-  const f = e.target.elements,
+  const button = e.target.querySelector(".primary"),
+    f = e.target.elements,
     id = f.id.value,
     body = {
       wod_date: f.wod_date.value,
@@ -486,20 +487,38 @@ $("#boxwodform").onsubmit = async e => {
         x => x.value
       ),
     };
+  if (button.disabled) return;
   if (!id) body.client_id = crypto.randomUUID?.();
+  button.disabled = true;
+  $("#boxwoderror").textContent = "";
   try {
-    await api(id ? "/manage/wods/" + id : "/manage/boxes/" + managedBoxId + "/wods", {
+    const {queued} = await api(id ? "/manage/wods/" + id : "/manage/boxes/" + managedBoxId + "/wods", {
       method: id ? "PUT" : "POST",
       body: JSON.stringify(body),
     });
-    $("#boxwoddialog").close();
     managedWodWeek = mondayOf(body.wod_date);
-    await loadManagedBox();
-    // Le gestionnaire est aussi membre : sa page Séances reprend le WOD modifié (mouvements, contenu…).
-    loadSessions().catch(() => {});
-    toast(id ? "WOD modifié." : "WOD ajouté.");
+    // Le gestionnaire peut revenir aux Séances dès la fermeture du formulaire.
+    const [, refreshed] = await Promise.all([
+      loadManagedBox(),
+      loadSessions().then(
+        () => true,
+        () => false
+      ),
+    ]);
+    $("#boxwoddialog").close();
+    toast(
+      queued
+        ? "WOD enregistré hors ligne, en attente de synchronisation."
+        : refreshed
+          ? id
+            ? "WOD modifié."
+            : "WOD ajouté."
+          : "WOD enregistré. La page Séances n’a pas pu être actualisée."
+    );
   } catch (x) {
     $("#boxwoderror").textContent = x.message;
+  } finally {
+    button.disabled = false;
   }
 };
 function changeManagedWodWeek(week) {

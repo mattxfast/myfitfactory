@@ -81,6 +81,7 @@ FFOffline.init({
     const type = (managedBox?.types || []).find(t => t.id === b.type_id) || (managedBox?.types || [])[0];
     return {
       ...(b.catalog_movement_ids ? {movement_ids: b.catalog_movement_ids} : {}),
+      ...(b.blocks && typeof b.blocks === "object" ? {blocks: JSON.stringify(b.blocks)} : {}),
       name: b.name || defaultWodName(b.wod_date, type?.name),
       type_name: type?.name,
       box_name: boxName(b.box_id),

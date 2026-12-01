@@ -195,6 +195,11 @@ const FFOffline = (() => {
             wod_id: body.wod_id,
             ...hooks.describeSession({wod_id: body.wod_id}),
           });
+      } else if (/^\/manage\/(?:boxes\/[\w-]+\/wods|wods\/[\w-]+)$/.test(op.path)) {
+        const boxData = {wods: data.boxWods},
+          date = today();
+        patchBoxWods(boxData, {...range, to: range.to < date ? range.to : date}, op, body);
+        data.boxWods = boxData.wods;
       } else if (op.method === "POST" && op.path === "/daily-wods/benchmark" && inRange(range, body.wod_date)) {
         // WOD de référence tiré hors ligne : affiché tout de suite dans la rubrique « WOD du jour ».
         data.dailyWods = [
