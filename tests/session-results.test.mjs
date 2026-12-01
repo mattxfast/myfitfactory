@@ -491,6 +491,46 @@ test("WOD de box : les mouvements ambigus restent à préciser dans le bloc Tech
   assert.equal(unambiguous.movements[0].variantIds, undefined);
 });
 
+test("WOD de box : Squat Clean et Split Jerk conservent leurs séries", () => {
+  const catalog = [
+    ["clean-power", "Clean / power"],
+    ["clean-squat", "Clean / squat"],
+    ["jerk", "Jerk"],
+  ].map(([id, name]) => ({id, name, category: "lift", measurement_method: "load"}));
+  const source = {
+    blocks: [
+      {type: "warmup", text: "10 min\nMobilité spécifique, montées en charge."},
+      {
+        type: "technique",
+        text: "15 min\nRepos 90–120 s, reset entre reps.\n• 6×3 Squat Clean @ 57,5–62,5 kg\n\n20 min\nJerk depuis rack, repos 90–120 s.\n• 6×2 Split Jerk @ 50–55 kg",
+      },
+      {type: "metcon", text: "EMOM · 12 min · Time cap 12 min"},
+    ],
+  };
+  const getMoves = (wod, movements) => {
+    const blocks = prefillSessionResult(wod, movements);
+    assert.deepEqual(
+      blocks.map(block => block.type),
+      ["technique", "metcon"]
+    );
+    return blocks[0].movements.map(move => [move.movement_id, move.sets]);
+  };
+  assert.deepEqual(getMoves(source, catalog), [
+    ["clean-squat", Array(6).fill({reps: 3})],
+    ["jerk", Array(6).fill({reps: 2})],
+  ]);
+  assert.deepEqual(
+    getMoves({...source, movementIds: ["clean-power"]}, [
+      ...catalog,
+      {id: "split-jerk", name: "Split Jerk", category: "lift", measurement_method: "load"},
+    ]),
+    [
+      ["clean-squat", Array(6).fill({reps: 3})],
+      ["split-jerk", Array(6).fill({reps: 2})],
+    ]
+  );
+});
+
 test("suggestions de PR : mouvement et RM identiques, meilleure série réellement saisie", () => {
   const catalog = [
     {id: "squat", name: "Squat", measurement_method: "force"},

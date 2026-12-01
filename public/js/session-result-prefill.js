@@ -77,14 +77,18 @@ function fromBullet(line, names) {
   return null;
 }
 
-function movementAliases(entries) {
+// Le split jerk est rangé sous « Jerk » lorsque le catalogue n’a pas d’entrée plus précise.
+const movementFallbackNames = {"split jerk": "jerk"};
+
+function movementAliases(entries, qualified = false) {
   const aliases = new Map();
   for (const entry of entries) {
-    const full = normalize(entry.name),
-      alias = full.split(/\s*\/\s*/)[0];
-    if (alias === full) continue;
-    if (!aliases.has(alias)) aliases.set(alias, []);
-    aliases.get(alias).push(entry);
+    const [family, variant, ...rest] = normalize(entry.name).split(/\s*\/\s*/);
+    if (!family || !variant || (qualified && rest.length)) continue;
+    for (const alias of qualified ? [`${variant} ${family}`, `${family} ${variant}`] : [family]) {
+      if (!aliases.has(alias)) aliases.set(alias, []);
+      aliases.get(alias).push(entry);
+    }
   }
   return aliases;
 }
@@ -111,7 +115,9 @@ function textMovements(text, names, allowMentions) {
   // En texte libre, reconnaître les noms entiers sans déduire de mesures d'une ligne ambiguë.
   const terms = exactKeys.map(name => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
   const movement = new RegExp(`(?<![\\p{L}\\p{N}])(${terms.join("|")})(?![\\p{L}\\p{N}])`, "gu");
-  const seen = new Set(bullets.filter(Boolean).map(({name}) => names.get(name).id));
+  const seen = new Set(
+    bullets.filter(Boolean).flatMap(({name}) => [names.get(name).id, names.get(movementFallbackNames[name])?.id])
+  );
   return lines.flatMap((line, index) => {
     if (bullets[index]) return [bullets[index]];
     if (/^\s*↳/.test(line)) return [];
@@ -165,6 +171,14 @@ export function prefillSessionResult(source, catalog) {
     const key = normalize(movement.name);
     byName.set(key, byName.has(key) ? null : movement);
   }
+  // Les variantes écrites en toutes lettres restent reconnaissables sans présélection du WOD.
+  const qualifiedAliases = movementAliases(catalog, true);
+  for (const [alias, fallback] of Object.entries(movementFallbackNames)) {
+    const entry = byName.get(fallback);
+    if (entry && !qualifiedAliases.has(alias)) qualifiedAliases.set(alias, [entry]);
+  }
+  for (const [alias, variants] of qualifiedAliases)
+    if (!byName.has(alias)) byName.set(alias, movementForAlias(variants));
   const selected = [...new Set(source.movementIds || [])].map(id => byId.get(id)).filter(Boolean);
   const generalAliases = movementAliases(catalog);
   for (const [alias, variants] of movementAliases(selected)) generalAliases.set(alias, variants);
