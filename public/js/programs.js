@@ -66,8 +66,26 @@ function visibleWods(pid) {
 function visibleProgramMovements(pid) {
   return (movementsByProgram[pid] || []).filter(movement => !movement.archived);
 }
+function weeklyWodEntry(wodId, weekStart) {
+  return weeklyWodPrograms.find(x => x.wod_id === wodId && x.week_start === weekStart);
+}
 function weeklyWodContent(wodId, weekStart) {
-  return weeklyWodPrograms.find(x => x.wod_id === wodId && x.week_start === weekStart)?.content || "";
+  return weeklyWodEntry(wodId, weekStart)?.content || "";
+}
+async function saveWeeklyWod(wodId, week, content) {
+  if (content.length > 2000) throw new Error("Le contenu prévu est limité à 2 000 caractères.");
+  const {edit_version, queued} = await api("/wods/" + wodId + "/weekly-programming", {
+    method: "PUT",
+    body: JSON.stringify({week_start: week, content}),
+  });
+  const entry = weeklyWodEntry(wodId, week);
+  if (entry) {
+    if (entry.content !== content) entry.blocks = null;
+    Object.assign(entry, {content, edit_version: edit_version ?? entry.edit_version});
+  } else weeklyWodPrograms.push({wod_id: wodId, week_start: week, content, edit_version});
+  toast(
+    queued ? "WOD enregistré hors ligne, en attente de synchronisation." : "Programmation hebdomadaire enregistrée."
+  );
 }
 function renderWodWeeklyProgramming(program, wod) {
   // Programme de coach sans dates : semaines numérotées seulement (chacun choisit sa date de début en l’acceptant).
@@ -208,16 +226,7 @@ function renderPrograms() {
             content = field?.value || "";
           b.disabled = true;
           try {
-            const {edit_version} = await api("/wods/" + wod + "/weekly-programming", {
-              method: "PUT",
-              body: JSON.stringify({week_start: week, content}),
-            });
-            const old = weeklyWodPrograms.find(x => x.wod_id === wod && x.week_start === week);
-            if (old) {
-              if (old.content !== content) old.blocks = null;
-              Object.assign(old, {content, edit_version: edit_version ?? old.edit_version});
-            } else weeklyWodPrograms.push({wod_id: wod, week_start: week, content, edit_version});
-            toast("Programmation hebdomadaire enregistrée.");
+            await saveWeeklyWod(wod, week, content);
           } catch (e) {
             toast(e.message);
           } finally {
@@ -716,8 +725,23 @@ $("#programform").onsubmit = async e => {
     $("#programerror").textContent = x.message;
   }
 };
-function openWod(pid, w = null) {
-  const f = $("#wodform");
+const weeklyWodForm = $("#weeklywodform");
+function openWod(pid, w = null, week = "") {
+  const f = $("#wodform"),
+    weekly = !!(week && w?.is_tracked);
+  f.hidden = weekly;
+  weeklyWodForm.hidden = !weekly;
+  if (weekly) {
+    const entry = weeklyWodEntry(w.id, week);
+    Object.assign(weeklyWodForm.dataset, {wodId: w.id, week});
+    $("#weeklywodmeta").textContent = `${w.name} · Semaine du ${fmt(week)}`;
+    weeklyWodForm.elements.content.value = entry?.content ?? w.planned_comment ?? "";
+    $("#weeklywoderror").textContent = "";
+    $("#woddialog").showModal();
+    return;
+  }
+  f.dataset.sessionWeek = week;
+  $("#woderror").textContent = "";
   f.reset();
   f.elements.program_id.value = pid;
   f.elements.wod_id.value = w?.id || "";
@@ -748,10 +772,31 @@ function syncWodMovementCount() {
 }
 $("#wodmovements").onchange = syncWodMovementCount;
 $("#closewod").onclick = () => $("#woddialog").close();
+weeklyWodForm.onsubmit = async e => {
+  e.preventDefault();
+  const {wodId, week} = weeklyWodForm.dataset,
+    button = weeklyWodForm.querySelector(".primary"),
+    error = $("#weeklywoderror");
+  if (button.disabled) return;
+  button.disabled = true;
+  error.textContent = "";
+  try {
+    await saveWeeklyWod(wodId, week, weeklyWodForm.elements.content.value);
+    renderPrograms();
+    renderWeek();
+    $("#woddialog").close();
+    if ($("#dailydetaildialog").open) openProgramWodDetail(wodId, week);
+  } catch (x) {
+    error.textContent = x.message;
+  } finally {
+    button.disabled = false;
+  }
+};
 $("#wodform").onsubmit = async e => {
   e.preventDefault();
   const f = new FormData(e.target),
     id = f.get("wod_id"),
+    week = e.target.dataset.sessionWeek,
     body = {
       name: f.get("name"),
       planned_comment: f.get("planned_comment"),
@@ -769,6 +814,7 @@ $("#wodform").onsubmit = async e => {
     });
     $("#woddialog").close();
     await load();
+    if (week && $("#dailydetaildialog").open) openProgramWodDetail(id, week);
     toast(id ? "WOD modifié." : "WOD ajouté au programme.");
   } catch (x) {
     $("#woderror").textContent = x.message;

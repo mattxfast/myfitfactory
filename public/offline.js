@@ -252,6 +252,15 @@ const FFOffline = (() => {
       if (body.interface !== undefined) data.interface = body.interface;
       if (body.common_wod !== undefined) data.common_wod = body.common_wod ? 1 : 0;
       if (body.reminders) data.reminders = {...data.reminders, ...body.reminders};
+    } else if (
+      path === "/program-data" &&
+      op.method === "PUT" &&
+      (m = op.path.match(/^\/wods\/([\w-]+)\/weekly-programming$/))
+    ) {
+      const entries = (data.weeklyWodPrograms ||= []),
+        entry = entries.find(row => row.wod_id === m[1] && row.week_start === body.week_start);
+      if (!entry) entries.push({wod_id: m[1], week_start: body.week_start, content: body.content});
+      else if (entry.content !== body.content) Object.assign(entry, {content: body.content, blocks: null});
     } else if (path === "/program-data" && op.path === "/program-follow" && op.method === "DELETE") {
       data.programs = (data.programs || []).map(p => ({...p, followed: 0}));
     } else if (path === "/program-data" && op.path === "/program-follow" && op.method === "PUT") {

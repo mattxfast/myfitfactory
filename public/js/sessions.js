@@ -625,7 +625,8 @@ function openProgramWodDetail(wodId, week) {
   const p = programs.find(x => (wodsByProgram[x.id] || []).some(y => y.id === wodId)),
     w = p && wodsByProgram[p.id].find(x => x.id === wodId);
   if (!w) return;
-  const done = sessions.some(s => s.wod_id === w.id),
+  const dialog = $("#dailydetaildialog"),
+    done = sessions.some(s => s.wod_id === w.id),
     content = weeklyWodContent(w.id, week) || w.planned_comment || "";
   $("#dailydetailtitle").textContent = w.name;
   $("#dailydetailmeta").textContent = [p?.name, "Semaine du " + fmt(week), done ? "séance enregistrée" : ""]
@@ -634,7 +635,7 @@ function openProgramWodDetail(wodId, week) {
   // Contenu de la semaine généré par l’IA : par bloc ; écrit (ou modifié) à la main : texte brut.
   let parts = null;
   try {
-    const entry = weeklyWodPrograms.find(x => x.wod_id === w.id && x.week_start === week);
+    const entry = weeklyWodEntry(w.id, week);
     parts = entry?.blocks ? JSON.parse(entry.blocks) : null;
   } catch {}
   fillWodBody($("#dailydetailbody"), parts, content || "Pas de contenu écrit pour cette semaine.");
@@ -645,6 +646,13 @@ function openProgramWodDetail(wodId, week) {
     "beforeend",
     '<button type="button" class="smallbtn" data-program-scores>Historique des scores</button>'
   );
+  if (!p.read_only && !p.followed) {
+    $("#dailydetailactions").insertAdjacentHTML(
+      "beforeend",
+      '<button type="button" class="smallbtn" data-edit-program-wod>Modifier</button>'
+    );
+    $("#dailydetailactions").querySelector("[data-edit-program-wod]").onclick = () => openWod(p.id, w, week);
+  }
   $("#dailydetailactions").querySelector("[data-program-scores]").onclick = () => {
     $("#dailydetaildialog").close();
     openProgramScoreHistory(w.id, w.name);
@@ -655,7 +663,7 @@ function openProgramWodDetail(wodId, week) {
       $("#dailydetaildialog").close();
       openWodChoice(w.id);
     };
-  $("#dailydetaildialog").showModal();
+  if (!dialog.open) dialog.showModal();
 }
 async function openProgramScoreHistory(id, name) {
   const dialog = $("#programscoresdialog"),

@@ -999,6 +999,18 @@
           <button class="primary">Enregistrer le WOD</button>
           <div class="error" id="woderror"></div>
         </form>
+        <form id="weeklywodform" method="dialog" hidden>
+          <div class="sectionhead">
+            <h2>Modifier le WOD</h2>
+            <button type="button" class="iconbtn" data-close-dialog="woddialog" aria-label="Fermer">×</button>
+          </div>
+          <p class="muted" id="weeklywodmeta"></p>
+          <section class="form-block">
+            <label>Contenu prévu<textarea name="content" rows="12" maxlength="2000"></textarea></label>
+          </section>
+          <button class="primary">Enregistrer le WOD</button>
+          <div class="error" id="weeklywoderror" role="alert"></div>
+        </form>
       </dialog>
 
       <dialog id="aidialog" class="modal">
