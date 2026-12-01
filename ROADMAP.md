@@ -9,7 +9,7 @@ dire « fais l'idée 7 ».
 - Nouvelle idée : l'ajouter dans la bonne rubrique avec le **numéro suivant le plus grand existant**.
 - *En italique* : la décision de Matt quand il y en a une.
 
-Prochain numéro libre : **91**
+Prochain numéro libre : **93**
 
 ## Fiabilité et exploitation
 
@@ -27,6 +27,7 @@ Prochain numéro libre : **91**
 
 - [x] **7.** Finir le nettoyage du CSS : supprimer les `!important` restants de `style.css` (52 au 19/11/2026, 374 au départ). — fait le 19/11/2026 : 50 retirés sans aucun changement de rendu (styles calculés comparés sur 116 états × 4 thèmes, mobile et grand écran) ; restent les 2 du réglage « réduire les animations », où ils sont l'usage normal
 - [x] **8.** Tests : éviter les collisions de ports entre fichiers de test (port choisi au hasard dans 8790–8889) et les serveurs `wrangler dev` restés ouverts, qui font échouer des tests sans raison. — fait le 19/11/2026 (`ff06c92`, `03c6a78`)
+- [ ] **91.** Optimiser l’ouverture de l’app. Mesurer sur mobile le délai avant de pouvoir ouvrir un WOD, au démarrage et au retour dans l’app. Afficher la semaine de Séances en priorité, réutiliser les données en cache et charger les autres données selon les besoins de l’écran.
 
 ## Fonctionnalités
 
@@ -81,6 +82,7 @@ Prochain numéro libre : **91**
 - [x] **80.** Simplifier le formulaire des programmes avec une cible cardio unique et un seul intitulé pour les consignes. — fait le 27/11/2026
 - [x] **81.** Afficher la cible cardio de la semaine à côté du nombre d’expositions réalisées dans « Détail ». — fait le 27/11/2026
 - [x] **82.** Afficher le nombre de séances par mouvement sans suffixe « × » dans « Détail ». — fait le 27/11/2026
+- [ ] **92.** Suggérer un record après la séance. Comparer les séries de charge saisies dans les résultats détaillés aux PR du même mouvement et du même nombre de répétitions. Si une série améliore le record, proposer « Ajouter ce record » avec les valeurs préremplies, puis l’enregistrer après confirmation de l’athlète.
 
 ## Look and feel
 
