@@ -96,13 +96,12 @@ function renderWodWeeklyProgramming(program, wod) {
     .map((week, index) => {
       const number = index + 1,
         date = program.coach_mode === "free" ? "" : fmt(week),
-        content = weeklyWodContent(wod.id, week),
+        entry = weeklyWodEntry(wod.id, week),
+        content = entry?.content || "",
         heading = `<b>S${number}</b><small>${date}</small>`;
       if (program.read_only)
-        return `<div class="wod-week-row"><div class="wod-week-head">${heading}</div><div class="wod-week-content${content ? "" : " muted"}">${esc(content || "Pas de contenu écrit pour cette semaine.")}</div></div>`;
-      // Hauteur adaptée au contenu, 12 lignes au plus.
-      const rows = Math.min(12, Math.max(2, content.split("\n").length));
-      return `<div class="wod-week-row"><div class="wod-week-head">${heading}<button type="button" class="smallbtn" data-ai-wod-week="${wod.id}" data-program="${program.id}" data-week="${week}" aria-label="Regénérer cette semaine avec l’IA" title="Regénérer cette semaine avec l’IA">${AI_ICON}</button><button type="button" class="smallbtn save-wod-week" data-wod="${wod.id}" data-week="${week}">Enregistrer</button></div><textarea rows="${rows}" maxlength="2000" aria-label="Contenu prévu, semaine ${number}${date ? " du " + date : ""}" data-wod-week-content="${wod.id}" data-week="${week}" placeholder="Contenu prévu pour ce WOD…">${esc(content)}</textarea></div>`;
+        return `<div class="wod-week-row"><div class="wod-week-head">${heading}</div><div class="wod-detail-blocks">${renderWodParts(entry?.blocks, content)}</div></div>`;
+      return `<div class="wod-week-row"><div class="wod-week-head">${heading}<button type="button" class="smallbtn" data-ai-wod-week="${wod.id}" data-program="${program.id}" data-week="${week}" aria-label="Regénérer cette semaine avec l’IA" title="Regénérer cette semaine avec l’IA">${AI_ICON}</button><button type="button" class="smallbtn save-wod-week" data-wod="${wod.id}" data-week="${week}">Enregistrer</button></div><div class="form-block">${renderWodFields(entry?.blocks, content)}</div></div>`;
     })
     .join("")}</div></div>`;
 }
@@ -140,7 +139,7 @@ function renderPrograms() {
       visibleWods(p.id)
         .map(
           (w, i) =>
-            `<div class="wod-entry"><div class="wodrow"><div class="wod-title"><b>${esc(w.name)}</b>${w.is_tracked ? `<span class="tracked-tag">Suivi</span>` : ""}</div><div class="entryactions reorder-actions">${reordering.has(p.id + ":wods") ? `<button class="smallbtn reorder-btn" data-move-wod="${w.id}" data-direction="-1" aria-label="Monter" title="Monter" ${i === 0 ? "disabled" : ""}><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5"/><path d="m6 11 6-6 6 6"/></svg></button><button class="smallbtn reorder-btn" data-move-wod="${w.id}" data-direction="1" aria-label="Descendre" title="Descendre" ${i === visibleWods(p.id).length - 1 ? "disabled" : ""}><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14"/><path d="m6 13 6 6 6-6"/></svg></button>` : ""}<button type="button" class="smallbtn" data-ai-wod="${w.id}" data-program="${p.id}" aria-label="Générer ce WOD sur toutes les semaines avec l’IA" title="Générer ce WOD sur toutes les semaines avec l’IA">${AI_ICON}</button><button class="smallbtn" data-edit-wod="${w.id}" aria-label="Modifier" title="Modifier"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9a2.83 2.83 0 0 0-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg></button>${p.published_at ? "" : `<button class="smallbtn delete ${w.has_sessions ? "is-disabled" : ""}" data-del-wod="${w.id}" aria-label="Supprimer le WOD" title="${w.has_sessions ? "Ce WOD a déjà été réalisé et ne peut pas être supprimé" : "Supprimer le WOD"}" ${w.has_sessions ? 'disabled aria-disabled="true"' : ""}><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12"/><path d="M18 6 6 18"/></svg></button>`}</div>${w.planned_comment ? `<p>${esc(w.planned_comment)}</p>` : ""}${w.is_tracked ? renderWodWeeklyProgramming(p, w) : ""}</div></div>`
+            `<div class="wod-entry"><div class="wodrow"><div class="wod-title"><b>${esc(w.name)}</b>${w.is_tracked ? `<span class="tracked-tag">Suivi</span>` : ""}</div><div class="entryactions reorder-actions">${reordering.has(p.id + ":wods") ? `<button class="smallbtn reorder-btn" data-move-wod="${w.id}" data-direction="-1" aria-label="Monter" title="Monter" ${i === 0 ? "disabled" : ""}><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5"/><path d="m6 11 6-6 6 6"/></svg></button><button class="smallbtn reorder-btn" data-move-wod="${w.id}" data-direction="1" aria-label="Descendre" title="Descendre" ${i === visibleWods(p.id).length - 1 ? "disabled" : ""}><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14"/><path d="m6 13 6 6 6-6"/></svg></button>` : ""}<button type="button" class="smallbtn" data-ai-wod="${w.id}" data-program="${p.id}" aria-label="Générer ce WOD sur toutes les semaines avec l’IA" title="Générer ce WOD sur toutes les semaines avec l’IA">${AI_ICON}</button><button class="smallbtn" data-edit-wod="${w.id}" aria-label="Modifier" title="Modifier"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9a2.83 2.83 0 0 0-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg></button>${p.published_at ? "" : `<button class="smallbtn delete ${w.has_sessions ? "is-disabled" : ""}" data-del-wod="${w.id}" aria-label="Supprimer le WOD" title="${w.has_sessions ? "Ce WOD a déjà été réalisé et ne peut pas être supprimé" : "Supprimer le WOD"}" ${w.has_sessions ? 'disabled aria-disabled="true"' : ""}><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12"/><path d="M18 6 6 18"/></svg></button>`}</div>${!w.is_tracked || w.planned_comment ? `<div class="wod-detail-blocks">${renderWodParts(null, w.planned_comment)}</div>` : ""}${w.is_tracked ? renderWodWeeklyProgramming(p, w) : ""}</div></div>`
         )
         .join("") || programEmpty("Pas de WOD pour cette programmation")
     }</div></div></div><div class="movement-editor compact program-section program-subsection ${folded.has(p.id + ":movements") ? "collapsed" : ""}"><div class="program-section-heading program-section-toolbar"><button class="smallbtn section-collapse program-section-toggle" data-toggle-program-section="${p.id}:movements" aria-label="Replier les mouvements" aria-expanded="${!folded.has(p.id + ":movements")}">${folded.has(p.id + ":movements") ? "＋" : "−"}</button><span>Focus mouvement</span>${reorderToggle(p.id + ":movements", visibleProgramMovements(p.id).length, "Réorganiser les mouvements")}<button class="primary addsession-compact addwod" data-pick-movements="${p.id}" aria-label="Ajouter un mouvement depuis le catalogue" title="Ajouter un mouvement depuis le catalogue">＋</button></div><div class="program-subsection-body"><div class="program-movement-list">${
@@ -222,8 +221,9 @@ function renderPrograms() {
         (b.onclick = async () => {
           const wod = b.dataset.wod,
             week = b.dataset.week,
-            field = $("#programlist").querySelector('[data-wod-week-content="' + wod + '"][data-week="' + week + '"]'),
-            content = field?.value || "";
+            row = b.closest(".wod-week-row"),
+            entry = weeklyWodEntry(wod, week),
+            content = readWodFields(row, entry?.blocks, entry?.content || "");
           b.disabled = true;
           try {
             await saveWeeklyWod(wod, week, content);
@@ -426,7 +426,7 @@ function followedProgramCard(p) {
     visibleWods(p.id)
       .map(w => {
         const description = w.is_tracked ? w.planned_comment : weeklyWodContent(w.id, week) || w.planned_comment;
-        return `<div class="wod-entry"><div class="wodrow"><div class="wod-title"><b>${esc(w.name)}</b></div>${description ? `<p>${esc(description)}</p>` : ""}${w.is_tracked ? renderWodWeeklyProgramming(p, w) : ""}</div></div>`;
+        return `<div class="wod-entry"><div class="wodrow"><div class="wod-title"><b>${esc(w.name)}</b></div>${!w.is_tracked || description ? `<div class="wod-detail-blocks">${renderWodParts(null, description)}</div>` : ""}${w.is_tracked ? renderWodWeeklyProgramming(p, w) : ""}</div></div>`;
       })
       .join("") || programEmpty("Pas de WOD pour cette programmation")
   }</div></div></div>${
@@ -726,6 +726,7 @@ $("#programform").onsubmit = async e => {
   }
 };
 const weeklyWodForm = $("#weeklywodform");
+let weeklyWodDraft, wodTemplateContent;
 function openWod(pid, w = null, week = "") {
   const f = $("#wodform"),
     weekly = !!(week && w?.is_tracked);
@@ -735,7 +736,8 @@ function openWod(pid, w = null, week = "") {
     const entry = weeklyWodEntry(w.id, week);
     Object.assign(weeklyWodForm.dataset, {wodId: w.id, week});
     $("#weeklywodmeta").textContent = `${w.name} · Semaine du ${fmt(week)}`;
-    weeklyWodForm.elements.content.value = entry?.content ?? w.planned_comment ?? "";
+    weeklyWodDraft = {blocks: entry?.blocks, content: entry?.content ?? w.planned_comment ?? ""};
+    $("#weeklywodblocks").innerHTML = renderWodFields(weeklyWodDraft.blocks, weeklyWodDraft.content);
     $("#weeklywoderror").textContent = "";
     $("#woddialog").showModal();
     return;
@@ -746,7 +748,8 @@ function openWod(pid, w = null, week = "") {
   f.elements.program_id.value = pid;
   f.elements.wod_id.value = w?.id || "";
   f.elements.name.value = w?.name || "";
-  f.elements.planned_comment.value = w?.planned_comment || "";
+  wodTemplateContent = w?.planned_comment || "";
+  $("#wodtemplateblocks").innerHTML = renderWodFields(null, wodTemplateContent);
   f.elements.is_tracked.checked = !!w?.is_tracked;
   f.elements.score_type.value = w?.score_type || "none";
   fillWodTypeSelect(f.elements.type_id, w?.type_id || "");
@@ -781,7 +784,8 @@ weeklyWodForm.onsubmit = async e => {
   button.disabled = true;
   error.textContent = "";
   try {
-    await saveWeeklyWod(wodId, week, weeklyWodForm.elements.content.value);
+    const content = readWodFields($("#weeklywodblocks"), weeklyWodDraft.blocks, weeklyWodDraft.content);
+    await saveWeeklyWod(wodId, week, content);
     renderPrograms();
     renderWeek();
     $("#woddialog").close();
@@ -799,7 +803,7 @@ $("#wodform").onsubmit = async e => {
     week = e.target.dataset.sessionWeek,
     body = {
       name: f.get("name"),
-      planned_comment: f.get("planned_comment"),
+      planned_comment: readWodFields($("#wodtemplateblocks"), null, wodTemplateContent),
       activity_id: f.get("activity_id"),
       duration_minutes: Number(f.get("duration_minutes")),
       is_tracked: $("#wodform").elements.is_tracked.checked,
@@ -808,6 +812,7 @@ $("#wodform").onsubmit = async e => {
       catalog_movement_ids: [...$("#wodmovements").querySelectorAll("input:checked")].map(i => i.value),
     };
   try {
+    if (body.planned_comment.length > 3000) throw new Error("Le contenu prévu est limité à 3 000 caractères.");
     await api(id ? "/wods/" + id : "/programs/" + f.get("program_id") + "/wods", {
       method: id ? "PUT" : "POST",
       body: JSON.stringify(body),

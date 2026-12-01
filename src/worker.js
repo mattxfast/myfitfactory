@@ -1930,10 +1930,24 @@ function boxWodBlocks(input) {
         .replace(/\s+$/, ""),
     ])
   );
+  const extras = Array.isArray(input.notes)
+    ? input.notes
+        .slice(0, 10)
+        .map(note => ({
+          label: boxText(note?.label, 100) || "Consignes",
+          text: String(note?.text || "")
+            .slice(0, 3000)
+            .trim(),
+        }))
+        .filter(note => note.text)
+    : [];
+  if (extras.length) blocks.notes = extras;
   return {
     blocks,
-    content: BOX_WOD_BLOCKS.filter(([key]) => blocks[key].trim())
-      .map(([key, label]) => label + "\n" + blocks[key])
+    content: [
+      ...BOX_WOD_BLOCKS.filter(([key]) => blocks[key].trim()).map(([key, label]) => label + "\n" + blocks[key]),
+      ...extras.map(({label, text}) => label + "\n" + text),
+    ]
       .join("\n\n")
       .slice(0, 8000),
   };
@@ -5954,7 +5968,10 @@ async function api(r, e, p, ctx = null, apiUser = null) {
         },
         parts = wodBlocks(wod),
         blocks = {};
-      for (const part of parts) if (keys[part.type]) blocks[keys[part.type]] = part.text;
+      for (const part of parts) {
+        const key = keys[part.type];
+        if (key) blocks[key] = [blocks[key], part.text].filter(Boolean).join("\n\n");
+      }
       const goal = parts.find(x => x.type === "objectif")?.text;
       if (goal) blocks.metcon = [blocks.metcon, "🏁 Objectif : " + goal].filter(Boolean).join("\n");
       await e.DB.prepare(

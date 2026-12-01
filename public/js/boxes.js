@@ -321,23 +321,11 @@ function managerWodTitle(w) {
 // WOD de la box : navigation par semaine (WOD passés et à venir), ajout, modification, suppression.
 // Blocs d’un WOD de box (mêmes titres que le serveur) ; le texte complet les reprend avec leur titre, c’est lui que
 // voient les membres et qui pré-remplit « Réalisé / notes » de leur séance.
-const BOX_WOD_BLOCKS = Object.entries(WOD_BLOCK_LABELS);
+const BOX_WOD_BLOCKS = WOD_BLOCKS;
 const boxWodContent = blocks =>
   BOX_WOD_BLOCKS.filter(([key]) => String(blocks[key] || "").trim())
     .map(([key, label]) => label + "\n" + String(blocks[key]).replace(/\s+$/, ""))
     .join("\n\n");
-// Blocs remplis d’un WOD [titre, texte] ; un WOD saisi sans blocs donne un seul morceau sans titre.
-function boxWodBlockParts(w) {
-  let blocks = null;
-  try {
-    blocks = w.blocks ? JSON.parse(w.blocks) : null;
-  } catch {}
-  if (!blocks) return w.content ? [["", w.content]] : [];
-  return BOX_WOD_BLOCKS.filter(([key]) => String(blocks[key] || "").trim()).map(([key, label]) => [
-    label,
-    String(blocks[key]).replace(/\s+$/, ""),
-  ]);
-}
 // Vue de la page WOD : liste (téléphone) ou planning de la semaine (une colonne par jour, pratique sur PC).
 // Choix gardé sur l’appareil.
 let boxWodView = (() => {
@@ -377,14 +365,7 @@ function boxWodPlanning(d) {
             0,
             types.findIndex(x => x.id === w.type_id)
           );
-          return `<button type="button" class="box-planning-wod wod-block-${t % 6}" data-edit-boxwod="${w.id}" title="Modifier"><small>${esc(w.type_name || "WOD")}</small><b>${esc(w.name)}</b>${boxWodBlockParts(
-            w
-          )
-            .map(
-              ([label, text]) =>
-                `<span class="box-planning-part">${label ? `<em>${esc(label)}</em>` : ""}${esc(text)}</span>`
-            )
-            .join("")}</button>`;
+          return `<button type="button" class="box-planning-wod wod-block-${t % 6}" data-edit-boxwod="${w.id}" title="Modifier"><small>${esc(w.type_name || "WOD")}</small><b>${esc(w.name)}</b>${renderWodParts(w.blocks, w.content)}</button>`;
         })
         .join("") || `<p class="box-planning-empty">Pas de WOD</p>`
     }</div></section>`;
@@ -411,7 +392,7 @@ function boxWodsGroup(d) {
     filteredBoxWods(d)
       .map(
         w =>
-          `<div class="admin-row box-wod-row"><span class="admin-row-actions"><button class="smallbtn" data-edit-boxwod="${w.id}" aria-label="Modifier" title="Modifier">${BOX_ICONS.edit}</button><button class="smallbtn delete" data-del-boxwod="${w.id}" aria-label="Supprimer" title="Supprimer">${BOX_ICONS.del}</button></span><div class="box-wod-text" role="button" tabindex="0" data-view-boxwod="${w.id}" aria-label="Voir le détail du WOD"><b>${esc(managerWodTitle(w))}</b><span class="box-wod-score"><span class="tracked-tag">${esc(SCORE_LABELS[w.score_type] || "")}</span></span>${w.content ? `<small class="box-wod-content">${esc(w.content)}</small>` : ""}</div></div>`
+          `<div class="admin-row box-wod-row"><span class="admin-row-actions"><button class="smallbtn" data-edit-boxwod="${w.id}" aria-label="Modifier" title="Modifier">${BOX_ICONS.edit}</button><button class="smallbtn delete" data-del-boxwod="${w.id}" aria-label="Supprimer" title="Supprimer">${BOX_ICONS.del}</button></span><div class="box-wod-text" role="button" tabindex="0" data-view-boxwod="${w.id}" aria-label="Voir le détail du WOD"><b>${esc(managerWodTitle(w))}</b><span class="box-wod-score"><span class="tracked-tag">${esc(SCORE_LABELS[w.score_type] || "")}</span></span><div class="wod-detail-blocks">${renderWodParts(w.blocks, w.content)}</div></div></div>`
       )
       .join("") || boxEmpty("Pas de WOD cette semaine")
   }</div></div>`;
@@ -433,13 +414,9 @@ function openBoxWod(w = null, presetDate = "") {
   f.elements.name.value = w?.name && w.name !== defaultWodName(w.wod_date, w.type_name) ? w.name : "";
   syncBoxWodPlaceholder();
   f.elements.score_type.value = w?.score_type || "none";
-  // Blocs du WOD ; un WOD saisi avant les blocs a tout son contenu dans « Metcon ».
-  let blocks = null;
-  try {
-    blocks = w?.blocks ? JSON.parse(w.blocks) : null;
-  } catch {}
-  if (!blocks && w?.content) blocks = {metcon: w.content};
-  for (const [key] of BOX_WOD_BLOCKS) f.elements["block_" + key].value = blocks?.[key] || "";
+  const parts = wodParts(w?.blocks, w?.content);
+  $("#boxwodblocks").innerHTML = renderWodFields(w?.blocks, w?.content);
+  f.dataset.wodNotes = JSON.stringify(parts.filter(part => !part.type));
   // Mouvements du catalogue travaillés dans ce WOD : cochés par défaut dans la séance des membres.
   const ticked = new Set(w?.movement_ids || []);
   $("#boxwodmovements").innerHTML =
@@ -481,7 +458,9 @@ $("#boxwodform").onsubmit = async e => {
       type_id: f.type_id.value || undefined,
       ...(() => {
         const blocks = Object.fromEntries(BOX_WOD_BLOCKS.map(([key]) => [key, f["block_" + key].value]));
-        return {blocks, content: boxWodContent(blocks)};
+        const notes = JSON.parse(e.target.dataset.wodNotes || "[]");
+        if (notes.length) blocks.notes = notes;
+        return {blocks, content: [boxWodContent(blocks), wodText(notes)].filter(Boolean).join("\n\n")};
       })(),
       catalog_movement_ids: [...e.target.querySelectorAll('input[name="catalog_movement_ids"]:checked')].map(
         x => x.value
@@ -778,11 +757,7 @@ function openManagerWodDetail(w) {
   if (!w) return;
   $("#dailydetailtitle").textContent = managerWodTitle(w);
   $("#dailydetailmeta").textContent = [w.type_name, SCORE_LABELS[w.score_type]].filter(Boolean).join(" · ");
-  fillWodBody(
-    $("#dailydetailbody"),
-    w.blocks ? boxWodBlockParts(w).map(([label, text]) => ({label, text})) : null,
-    w.content || "Pas de contenu écrit pour ce WOD."
-  );
+  fillWodBody($("#dailydetailbody"), w.blocks, w.content);
   $("#dailydetailactions").innerHTML = `<button type="button" class="smallbtn" data-detail-edit>Modifier</button>`;
   $("#dailydetailactions").querySelector("[data-detail-edit]").onclick = () => {
     $("#dailydetaildialog").close();
@@ -803,7 +778,7 @@ async function openLeaderboard(wodId) {
     $("#leaderboardtitle").textContent = boxWodLabel(w);
     $("#leaderboardmeta").textContent = [w.box_name, fmt(w.wod_date), SCORE_LABELS[w.score_type]].join(" · ");
     $("#leaderboardbody").innerHTML =
-      (w.content ? `<p class="leaderboard-content">${esc(w.content)}</p>` : "") +
+      `<div class="wod-detail-blocks">${renderWodParts(w.blocks, w.content)}</div>` +
       (w.score_type === "none"
         ? `<p class="muted">Ce WOD n’a pas de score.</p>`
         : d.categories

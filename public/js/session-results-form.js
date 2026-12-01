@@ -239,9 +239,10 @@ function renderSessionResultEditor() {
       resultData,
     {blocks} = state,
     source = state.source,
-    plan = source?.content
-      ? `<details class="session-result-plan"><summary>Voir le prévisionnel</summary><p>${esc(wodDetailHeadings(source.content))}</p></details>`
-      : "",
+    plan =
+      source?.content || source?.blocks?.length
+        ? `<details class="session-result-plan"><summary>Voir le prévisionnel</summary><div class="wod-detail-blocks">${renderWodParts(source.blocks, source.content)}</div></details>`
+        : "",
     choices = Object.fromEntries(
       [...movementCatalog].sort((a, b) => a.name.localeCompare(b.name, "fr")).map(m => [m.id, m.name])
     );

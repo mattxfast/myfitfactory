@@ -482,16 +482,7 @@
             </section>
             <section class="form-block">
               <h3>Contenu</h3>
-              <label>Échauffement<textarea name="block_warmup" rows="3" maxlength="2000"></textarea></label
-              ><label
-                >Travail technique - haltéro/gym<textarea
-                  name="block_technique"
-                  rows="3"
-                  maxlength="2000"
-                ></textarea></label
-              ><label>Force - renfo - muscu<textarea name="block_strength" rows="3" maxlength="2000"></textarea></label
-              ><label>Metcon<textarea name="block_metcon" rows="4" maxlength="2000"></textarea></label
-              ><label>Finisher<textarea name="block_finisher" rows="3" maxlength="2000"></textarea></label>
+              <div id="boxwodblocks"></div>
             </section>
             <section class="form-block">
               <h3>Score</h3>
@@ -952,15 +943,9 @@
           <section class="form-block">
             <h3>WOD</h3>
             <label>Nom du WOD<input name="name" placeholder="WOD 1 — Force" required maxlength="100" /></label
-            ><label>Type de WOD<select name="type_id"></select></label
-            ><label
-              >Thématique / Structure<textarea
-                name="planned_comment"
-                rows="4"
-                placeholder="Ex. : haltéro technique + metcon gym suspendue…"
-              ></textarea>
-            </label>
+            ><label>Type de WOD<select name="type_id"></select></label>
           </section>
+          <section class="form-block" id="wodtemplateblocks"></section>
           <section class="form-block">
             <h3>Programmation</h3>
             <label class="checkbox-label"
@@ -1005,9 +990,7 @@
             <button type="button" class="iconbtn" data-close-dialog="woddialog" aria-label="Fermer">×</button>
           </div>
           <p class="muted" id="weeklywodmeta"></p>
-          <section class="form-block">
-            <label>Contenu prévu<textarea name="content" rows="12" maxlength="2000"></textarea></label>
-          </section>
+          <section class="form-block" id="weeklywodblocks"></section>
           <button class="primary">Enregistrer le WOD</button>
           <div class="error" id="weeklywoderror" role="alert"></div>
         </form>
@@ -1363,7 +1346,7 @@
           <button type="button" class="iconbtn" data-close-dialog="dailydetaildialog">×</button>
         </div>
         <p id="dailydetailmeta" class="muted"></p>
-        <p id="dailydetailbody" class="daily-detail-body"></p>
+        <div id="dailydetailbody" class="daily-detail-body"></div>
         <div id="dailydetailactions" class="daily-detail-actions"></div>
       </dialog>
       <dialog id="fitnesshowdialog" class="modal">
@@ -1681,16 +1664,7 @@
           </section>
           <section class="form-block">
             <h3>Contenu</h3>
-            <label>Échauffement<textarea name="block_warmup" rows="3" maxlength="2000"></textarea></label
-            ><label
-              >Travail technique - haltéro/gym<textarea
-                name="block_technique"
-                rows="3"
-                maxlength="2000"
-              ></textarea></label
-            ><label>Force - renfo - muscu<textarea name="block_strength" rows="3" maxlength="2000"></textarea></label
-            ><label>Metcon<textarea name="block_metcon" rows="4" maxlength="2000"></textarea></label
-            ><label>Finisher<textarea name="block_finisher" rows="3" maxlength="2000"></textarea></label>
+            <div id="manualwodblocks"></div>
           </section>
           <section class="form-block">
             <h3>Score</h3>
@@ -1742,6 +1716,7 @@
       <div id="toast" role="status"></div>
     </main>
     <script src="/offline.js"></script>
+    <script src="/js/wod-structure.js"></script>
     <script src="/js/core.js"></script>
     <script src="/js/sessions.js"></script>
     <script src="/js/programs.js"></script>

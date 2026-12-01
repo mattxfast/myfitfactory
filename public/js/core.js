@@ -141,32 +141,34 @@ function esc(s) {
     c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"})[c]
   );
 }
-const WOD_BLOCK_LABELS = {
-  warmup: "Échauffement",
-  technique: "Travail technique - haltéro/gym",
-  strength: "Force - renfo - muscu",
-  metcon: "Metcon",
-  finisher: "Finisher",
-};
-function wodDetailHeadings(content) {
-  return String(content ?? "").replace(
-    /^(\s*(?:#{1,6} +)?(?:(?:🎯|🏋️?) +)?)(travail technique|technique|force)(?=[ \t]*(?:$|:|[—–]))/gim,
-    (_, prefix, title) => prefix + WOD_BLOCK_LABELS[title.toLowerCase() === "force" ? "strength" : "technique"]
-  );
+function renderWodParts(parts, content) {
+  return wodParts(parts, content)
+    .map(({type, label, text}) =>
+      type
+        ? `<span class="box-planning-part"><em>${esc(label)}</em>${text ? esc(text) : '<span class="muted">—</span>'}</span>`
+        : `<span class="wod-extra-note"><b>${esc(label)}</b>\n${esc(text)}</span>`
+    )
+    .join("");
 }
-// Détail d’un WOD par rubrique (échauffement, travail technique, force, metcon, finisher…), comme le planning des
-// gestionnaires ; texte brut quand le WOD n’a pas de blocs. parts : [{label, text}].
-function fillWodBody(el, parts, fallback) {
-  const list = (parts || []).filter(x => String(x.text || "").trim());
-  el.classList.toggle("wod-detail-blocks", list.length > 0);
-  if (list.length)
-    el.innerHTML = list
-      .map(
-        x =>
-          `<span class="box-planning-part">${x.label ? `<em>${esc(wodDetailHeadings(x.label))}</em>` : ""}${esc(x.text)}</span>`
-      )
-      .join("");
-  else el.textContent = wodDetailHeadings(fallback);
+function fillWodBody(el, parts, content) {
+  el.classList.add("wod-detail-blocks");
+  el.innerHTML = renderWodParts(parts, content);
+}
+function renderWodFields(parts, content, fieldLimit = 2000) {
+  return wodParts(parts, content)
+    .map(({type, label, text}) =>
+      type
+        ? `<label>${esc(label)}<textarea name="block_${type}" rows="${Math.min(8, Math.max(2, text.split("\n").length))}" maxlength="${fieldLimit}" data-wod-block>${esc(text)}</textarea></label>`
+        : `<div class="daily-detail-body"><b>${esc(label)}</b>\n${esc(text)}</div>`
+    )
+    .join("");
+}
+function readWodFields(container, parts, content) {
+  const original = wodParts(parts, content);
+  const updated = original.map(part =>
+    part.type ? {...part, text: container.querySelector(`[name="block_${part.type}"]`).value} : part
+  );
+  return updated.every((part, i) => part.text === original[i].text) ? content : wodText(updated);
 }
 function showAuth() {
   clearApiKeyView();

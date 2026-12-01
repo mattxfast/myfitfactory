@@ -5829,6 +5829,12 @@ button:active:not(:disabled) {
   gap: 4px;
   --block-color: var(--wod-block-accent);
 }
+/* Consignes et notes complémentaires, distinctes des cinq blocs du WOD. */
+.wod-extra-note {
+  display: block;
+  white-space: pre-line;
+  margin-top: 8px;
+}
 /* Titre de chaque bloc dans la couleur de la barre de séparation, pleine (lisible sur fond clair). */
 .wod-detail-blocks .box-planning-part {
   border-top-color: var(--block-color);

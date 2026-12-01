@@ -71,7 +71,8 @@ document.querySelectorAll("[data-newwod]").forEach(
 );
 // Création d’un WOD : mêmes blocs que les WOD de box, écrits à la main ou pré-remplis par l’IA (puis relus et
 // ajustés) ; modification possible tant qu’aucune séance n’y est rattachée.
-const MANUAL_BLOCKS = Object.entries(WOD_BLOCK_LABELS);
+const MANUAL_BLOCKS = WOD_BLOCKS;
+$("#manualwodblocks").innerHTML = renderWodFields(null, "");
 function openManualWod(w = null) {
   const form = $("#manualwodform"),
     f = form.elements,

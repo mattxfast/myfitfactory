@@ -199,7 +199,7 @@ function showBenchmarkPreview() {
   const f = $("#benchform").elements,
     b = benchmarkFor(f.benchmark_id.value);
   $("#benchpreview").innerHTML = b
-    ? `<p class="muted">${esc(b.kind)} · ~${b.minutes} min · ${b.score === "time" ? "temps" : "tours et répétitions"}</p><p class="daily-detail-body">${esc(String(b.content).replace(/^[^\n]*\n+/, ""))}</p>`
+    ? `<p class="muted">${esc(b.kind)} · ~${b.minutes} min · ${b.score === "time" ? "temps" : "tours et répétitions"}</p><div class="wod-detail-blocks">${renderWodParts(null, String(b.content).replace(/^[^\n]*\n+/, ""))}</div>`
     : "";
   $("#benchsubmit").disabled = !b;
 }
