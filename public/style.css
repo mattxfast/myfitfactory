@@ -1119,8 +1119,6 @@ header {
   padding: 7px 0;
   margin: 0;
   font-weight: 500;
-}
-.movement-check:not(.session-result-confirmation) {
   border-bottom: 1px solid var(--line);
 }
 .movement-check input {

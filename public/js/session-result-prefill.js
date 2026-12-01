@@ -126,7 +126,7 @@ export function prefillSessionResult(source, catalog) {
     const options = blockOptions(part);
     if (!options) continue;
     if (options.type === "metcon") {
-      blocks.push({type: options.type, format: options.format, confirmed: false, movements: [], score: {}});
+      blocks.push({type: options.type, format: options.format, movements: [], score: {}});
       continue;
     }
     const referenced = [...new Set(Array.isArray(part.movement_ids) ? part.movement_ids : [])]
@@ -175,7 +175,7 @@ export function prefillSessionResult(source, catalog) {
     if (!movements.length) continue;
     const previous = blocks.find(block => block.type === options.type && block.format === options.format);
     if (previous) previous.movements.push(...movements);
-    else blocks.push({...options, confirmed: false, movements, score: {}});
+    else blocks.push({...options, movements, score: {}});
   }
   return blocks;
 }

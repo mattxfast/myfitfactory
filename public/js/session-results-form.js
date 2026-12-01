@@ -1,4 +1,4 @@
-// Saisie locale des résultats, intégrée au formulaire existant. Un bloc prérempli attend sa confirmation.
+// Saisie locale des résultats, intégrée au formulaire existant.
 const sessionResultFold = $("#sessionresultdetails"),
   sessionResultEditor = $("#sessionresulteditor");
 let sessionResultState = null,
@@ -29,9 +29,7 @@ function initializeSessionResults(session) {
     sourceKey: null,
     touched: !!saved,
     source: null,
-    blocks: saved
-      ? structuredClone(saved.blocks).map(block => ({...block, confirmed: true, score: block.score || {}}))
-      : [],
+    blocks: saved ? structuredClone(saved.blocks).map(block => ({...block, score: block.score || {}})) : [],
     overrides: new Map(
       Object.entries(saved?.focus_overrides || {}).flatMap(([field, choices]) =>
         Object.entries(choices).map(([id, checked]) => [field + ":" + id, checked])
@@ -92,8 +90,11 @@ sessionResultFold.ontoggle = async () => {
   const state = sessionResultState;
   await sessionResultModules;
   if (state !== sessionResultState || !sessionResultFold.open) return;
-  if (resultData) refreshSessionResultPrefill();
-  else
+  if (resultData) {
+    refreshSessionResultPrefill();
+    applySessionResultFocus();
+    syncSessionMovementCount();
+  } else
     sessionResultEditor.textContent =
       "La saisie détaillée est temporairement indisponible. Tes sélections restent dans le formulaire.";
 };
@@ -113,9 +114,7 @@ function applySessionResultFocus() {
   const state = sessionResultState;
   if (!state) return;
   const inputs = [...$("#sessionmovementchecks").querySelectorAll('input[type="checkbox"]')],
-    actual = new Set(
-      state.blocks.filter(b => b.confirmed).flatMap(b => b.movements.map(m => m.movement_id).filter(Boolean))
-    );
+    actual = new Set(state.blocks.flatMap(b => b.movements.map(m => m.movement_id).filter(Boolean)));
   if (!actual.size) {
     if (state.baseline) {
       for (const input of inputs) {
@@ -154,8 +153,7 @@ const measuredResultFields = object =>
   Object.fromEntries(Object.entries(object || {}).filter(([, value]) => value != null && value !== ""));
 
 function serializeResultBlock(block) {
-  if (!block.confirmed) return null;
-  const {movements, score, confirmed, metconScoreField, ...settings} = block,
+  const {movements, score, metconScoreField, ...settings} = block,
     written = {
       ...measuredResultFields(settings),
       movements: movements
@@ -172,13 +170,13 @@ function serializeResultBlock(block) {
     },
     observedScore = measuredResultFields(score);
   if (Object.keys(observedScore).length) written.score = observedScore;
-  return Object.keys(written).length > 2 || written.movements.length ? written : null;
+  return written;
 }
 
 function readSessionResults() {
   const state = sessionResultState;
   if (!state) return undefined;
-  const blocks = state.blocks.map(serializeResultBlock).filter(Boolean),
+  const blocks = state.blocks.map(serializeResultBlock),
     saved = state.session?.detailed_result,
     feeling = saved?.feeling;
   if (!blocks.length && !feeling) return saved ? null : undefined;
@@ -191,20 +189,12 @@ function readSessionResults() {
 }
 
 function validateSessionResultForm(form) {
-  const draftInputs = [...sessionResultEditor.querySelectorAll("[data-result-block] input[type=number]")].filter(
-    input => !sessionResultAt(input).block.confirmed && !input.disabled
-  );
-  for (const input of draftInputs) input.disabled = true;
-  try {
-    if (sessionResultEditor.querySelector(":invalid")) sessionResultFold.open = true;
-    return form.reportValidity();
-  } finally {
-    for (const input of draftInputs) input.disabled = false;
-  }
+  if (sessionResultEditor.querySelector(":invalid")) sessionResultFold.open = true;
+  return form.reportValidity();
 }
 
 function updateSessionResultCount() {
-  const blocks = (sessionResultState?.blocks || []).filter(b => b.confirmed).length;
+  const blocks = sessionResultState?.blocks.length || 0;
   $("#sessionresultcount").textContent = blocks ? blocks + (blocks === 1 ? " bloc" : " blocs") : "Facultatif";
 }
 
@@ -248,7 +238,6 @@ function renderSessionResultEditor() {
     {RESULT_TYPES, WOD_RESULT_TYPES, RESULT_FORMATS, RESULT_LIMITS, TEAM_UNITS, SCORE_FIELDS, resultScoreFields} =
       resultData,
     {blocks} = state,
-    pending = blocks.some(b => !b.confirmed),
     source = state.source,
     plan = source?.content
       ? `<details class="session-result-plan"><summary>Voir le prévisionnel</summary><p>${esc(wodDetailHeadings(source.content))}</p></details>`
@@ -257,7 +246,6 @@ function renderSessionResultEditor() {
       [...movementCatalog].sort((a, b) => a.name.localeCompare(b.name, "fr")).map(m => [m.id, m.name])
     );
   sessionResultEditor.innerHTML =
-    (pending ? '<p class="hint">Vérifie les valeurs proposées et coche les blocs que tu as réalisés.</p>' : "") +
     plan +
     blocks
       .map((block, index) => {
@@ -265,12 +253,11 @@ function renderSessionResultEditor() {
           legacy = type && !Object.hasOwn(WOD_RESULT_TYPES, type),
           typeOptions =
             (legacy ? `<option value="${esc(type)}" selected disabled>${esc(RESULT_TYPES[type])}</option>` : "") +
-            resultOptions(WOD_RESULT_TYPES, type, "Choisir un type"),
+            resultOptions(WOD_RESULT_TYPES, type, null),
           scoreFields = resultScoreFields(block),
           formatted = ["engine", "team", "other"].includes(block.type) || block.format;
         return `<section class="session-result-card" data-result-block="${index}">
         <div class="session-result-head"><label>Type de bloc<select data-result-group="block" data-result-field="type">${typeOptions}</select></label>${resultAction("remove-block", "Supprimer le bloc " + (index + 1), "×")}</div>
-        <label class="movement-check session-result-confirmation"><input type="checkbox" data-result-group="block" data-result-field="confirmed" ${block.confirmed ? "checked" : ""}> Bloc réalisé</label>
         ${
           block.type === "metcon"
             ? renderMetconScore(block)
@@ -344,7 +331,7 @@ sessionResultEditor.onclick = event => {
   switch (button.dataset.resultAction) {
     case "add-block":
       if (state.blocks.length >= resultData.RESULT_LIMITS.blocks) return;
-      state.blocks.push({type: "strength", score: {}, movements: [], confirmed: true});
+      state.blocks.push({type: "strength", score: {}, movements: []});
       break;
     case "remove-block":
       state.blocks.splice(blockIndex, 1);
@@ -402,18 +389,12 @@ function updateSessionResultField(input) {
   }[group];
   if (!target) return;
   target[field] =
-    input.type === "checkbox"
-      ? input.checked
-      : input.type === "number"
-        ? value != null && group === "minutes"
-          ? Math.round(value * 60)
-          : value
-        : input.value;
+    input.type === "number" ? (value != null && group === "minutes" ? Math.round(value * 60) : value) : input.value;
   state.touched = true;
 }
 
 sessionResultEditor.oninput = event => {
-  if (event.target.tagName === "SELECT" || event.target.type === "checkbox") return;
+  if (event.target.tagName === "SELECT") return;
   updateSessionResultField(event.target);
 };
 
@@ -451,7 +432,7 @@ sessionResultEditor.onchange = event => {
     sessionResultState.touched = true;
     renderSessionResultEditor();
     sessionResultEditor.querySelector(`[data-result-block="${blockIndex}"] [data-result-group="metcon-type"]`)?.focus();
-  } else if (input.tagName === "SELECT" || input.type === "checkbox") {
+  } else if (input.tagName === "SELECT") {
     updateSessionResultField(input);
     if (input.dataset.resultGroup === "block" && ["format", "type"].includes(input.dataset.resultField)) {
       if (block.type === "metcon") block.movements = [];
@@ -477,7 +458,6 @@ sessionResultEditor.onchange = event => {
   }
   applySessionResultFocus();
   syncSessionMovementCount();
-  updateSessionResultCount();
 };
 const keepResultFields = (object, keys) =>
   Object.fromEntries(Object.entries(object || {}).filter(([key]) => keys.includes(key)));

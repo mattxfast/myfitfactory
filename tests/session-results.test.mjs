@@ -306,10 +306,9 @@ test("Préremplissage conservateur et répartition d’un AMRAP confirmé", () =
   ];
   const blocks = prefillSessionResult(source, catalog);
   assert.deepEqual(
-    blocks.map(b => b.confirmed),
-    [false, false]
+    blocks.map(b => b.type),
+    ["strength", "metcon"]
   );
-  assert.equal(blocks[0].type, "strength");
   assert.deepEqual(
     blocks[0].movements[0].sets,
     Array.from({length: 5}, () => ({reps: 3, load_kg: 50}))
