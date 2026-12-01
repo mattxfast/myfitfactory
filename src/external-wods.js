@@ -231,10 +231,19 @@ export function externalProgramInput(body, isDate, mondayOf, addDays) {
   return {name, start, end, weeks, objective, coaching_instructions: instructions, models: templates, drafts: entries};
 }
 
+// Les modèles personnels réalisés se verrouillent. Pour un WOD suivi, seule la semaine réalisée est fermée.
+export const PERSONAL_WOD_UNLOCKED = `(p.coach_mode IS NOT NULL OR NOT EXISTS (
+  SELECT 1 FROM training_sessions s WHERE s.wod_id=w.id AND s.user_id=w.user_id))`;
+export const PERSONAL_WOD_WEEK_UNLOCKED = `(p.coach_mode IS NOT NULL OR NOT EXISTS (
+  SELECT 1 FROM training_sessions s WHERE s.wod_id=w.id AND s.user_id=w.user_id
+  AND (w.is_tracked=0 OR s.session_date BETWEEN ? AND date(?,'+6 days'))))`;
+export const COMPLETED_WOD = "Ce WOD a déjà été réalisé et ne peut plus être modifié.";
+
 export async function programWodState(db, userId, wodId, week) {
   return db
     .prepare(
       `SELECT w.id,w.name,w.is_tracked,w.planned_comment,w.program_id,p.name AS program_name,
+            NOT ${PERSONAL_WOD_WEEK_UNLOCKED} AS locked,
             p.start_monday,p.end_monday,p.coaching_instructions,
             (SELECT group_concat(mc.name,', ') FROM program_wod_movements x JOIN movement_catalog mc ON mc.id=x.catalog_movement_id WHERE x.wod_id=w.id) AS movement_names,
             x.content,x.blocks,x.edit_version
@@ -242,7 +251,7 @@ export async function programWodState(db, userId, wodId, week) {
      LEFT JOIN weekly_wod_programming x ON x.wod_id=w.id AND x.week_start=? AND x.user_id=w.user_id
      WHERE w.id=? AND w.user_id=? AND p.user_id=? AND p.is_default=0 AND w.archived=0 AND w.name<>'__AUTRES__'`
     )
-    .bind(week, wodId, userId, userId)
+    .bind(week, week, week, wodId, userId, userId)
     .first();
 }
 
@@ -260,13 +269,15 @@ export function generatedProgramStatements(
   const eligible = `FROM program_wods w JOIN programs p ON p.id=w.program_id
        WHERE w.id=? AND w.user_id=? AND p.id=? AND p.user_id=? AND p.is_default=0
          AND w.archived=0 AND w.name<>'__AUTRES__' AND p.start_monday<=? AND p.end_monday>=?
-         AND ${eligibleVersion} ${requestId ? "AND " + receiptGuard : ""}`,
+         AND ${PERSONAL_WOD_WEEK_UNLOCKED} AND ${eligibleVersion} ${requestId ? "AND " + receiptGuard : ""}`,
     values = [
       wodId,
       userId,
       programId,
       userId,
       end,
+      week,
+      week,
       week,
       week,
       expected || "",

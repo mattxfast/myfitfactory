@@ -66,6 +66,15 @@ function visibleWods(pid) {
 function visibleProgramMovements(pid) {
   return (movementsByProgram[pid] || []).filter(movement => !movement.archived);
 }
+const COMPLETED_WOD_MESSAGE = "Ce WOD a déjà été réalisé et ne peut plus être modifié.";
+function personalWodLocked(program, wod, week) {
+  if (!program || program.coach_mode || !wod) return false;
+  const weekOnly = week && wod.is_tracked;
+  return (
+    (weekOnly ? wod.completed_weeks?.includes(week) : !!wod.completed_weeks?.length) ||
+    sessions.some(session => session.wod_id === wod.id && (!weekOnly || mondayOf(session.session_date) === week))
+  );
+}
 function weeklyWodEntry(wodId, weekStart) {
   return weeklyWodPrograms.find(x => x.wod_id === wodId && x.week_start === weekStart);
 }
@@ -99,8 +108,9 @@ function renderWodWeeklyProgramming(program, wod) {
         entry = weeklyWodEntry(wod.id, week),
         content = entry?.content || "",
         heading = `<b>S${number}</b><small>${date}</small>`;
-      if (program.read_only)
-        return `<div class="wod-week-row"><div class="wod-week-head">${heading}</div><div class="wod-detail-blocks">${renderWodParts(entry?.blocks, content)}</div></div>`;
+      const locked = !program.read_only && personalWodLocked(program, wod, week);
+      if (program.read_only || locked)
+        return `<div class="wod-week-row"><div class="wod-week-head">${heading}${locked ? '<span class="tracked-tag">Réalisé</span>' : ""}</div><div class="wod-detail-blocks">${renderWodParts(entry?.blocks, content)}</div></div>`;
       return `<div class="wod-week-row"><div class="wod-week-head">${heading}<button type="button" class="smallbtn" data-ai-wod-week="${wod.id}" data-program="${program.id}" data-week="${week}" aria-label="Regénérer cette semaine avec l’IA" title="Regénérer cette semaine avec l’IA">${AI_ICON}</button><button type="button" class="smallbtn save-wod-week" data-wod="${wod.id}" data-week="${week}">Enregistrer</button></div><div class="form-block">${renderWodFields(entry?.blocks, content)}</div></div>`;
     })
     .join("")}</div></div>`;
@@ -139,7 +149,7 @@ function renderPrograms() {
       visibleWods(p.id)
         .map(
           (w, i) =>
-            `<div class="wod-entry"><div class="wodrow"><div class="wod-title"><b>${esc(w.name)}</b>${w.is_tracked ? `<span class="tracked-tag">Suivi</span>` : ""}</div><div class="entryactions reorder-actions">${reordering.has(p.id + ":wods") ? `<button class="smallbtn reorder-btn" data-move-wod="${w.id}" data-direction="-1" aria-label="Monter" title="Monter" ${i === 0 ? "disabled" : ""}><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5"/><path d="m6 11 6-6 6 6"/></svg></button><button class="smallbtn reorder-btn" data-move-wod="${w.id}" data-direction="1" aria-label="Descendre" title="Descendre" ${i === visibleWods(p.id).length - 1 ? "disabled" : ""}><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14"/><path d="m6 13 6 6 6-6"/></svg></button>` : ""}<button type="button" class="smallbtn" data-ai-wod="${w.id}" data-program="${p.id}" aria-label="Générer ce WOD sur toutes les semaines avec l’IA" title="Générer ce WOD sur toutes les semaines avec l’IA">${AI_ICON}</button><button class="smallbtn" data-edit-wod="${w.id}" aria-label="Modifier" title="Modifier"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9a2.83 2.83 0 0 0-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg></button>${p.published_at ? "" : `<button class="smallbtn delete ${w.has_sessions ? "is-disabled" : ""}" data-del-wod="${w.id}" aria-label="Supprimer le WOD" title="${w.has_sessions ? "Ce WOD a déjà été réalisé et ne peut pas être supprimé" : "Supprimer le WOD"}" ${w.has_sessions ? 'disabled aria-disabled="true"' : ""}><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12"/><path d="M18 6 6 18"/></svg></button>`}</div>${!w.is_tracked || w.planned_comment ? `<div class="wod-detail-blocks">${renderWodParts(null, w.planned_comment)}</div>` : ""}${w.is_tracked ? renderWodWeeklyProgramming(p, w) : ""}</div></div>`
+            `<div class="wod-entry"><div class="wodrow"><div class="wod-title"><b>${esc(w.name)}</b>${w.is_tracked ? `<span class="tracked-tag">Suivi</span>` : ""}</div><div class="entryactions reorder-actions">${reordering.has(p.id + ":wods") ? `<button class="smallbtn reorder-btn" data-move-wod="${w.id}" data-direction="-1" aria-label="Monter" title="Monter" ${i === 0 ? "disabled" : ""}><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5"/><path d="m6 11 6-6 6 6"/></svg></button><button class="smallbtn reorder-btn" data-move-wod="${w.id}" data-direction="1" aria-label="Descendre" title="Descendre" ${i === visibleWods(p.id).length - 1 ? "disabled" : ""}><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14"/><path d="m6 13 6 6 6-6"/></svg></button>` : ""}<button type="button" class="smallbtn" data-ai-wod="${w.id}" data-program="${p.id}" aria-label="Générer ce WOD sur toutes les semaines avec l’IA" title="Générer ce WOD sur toutes les semaines avec l’IA">${AI_ICON}</button>${personalWodLocked(p, w) ? "" : `<button class="smallbtn" data-edit-wod="${w.id}" aria-label="Modifier" title="Modifier"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9a2.83 2.83 0 0 0-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg></button>`}${p.published_at ? "" : `<button class="smallbtn delete ${w.has_sessions ? "is-disabled" : ""}" data-del-wod="${w.id}" aria-label="Supprimer le WOD" title="${w.has_sessions ? "Ce WOD a déjà été réalisé et ne peut pas être supprimé" : "Supprimer le WOD"}" ${w.has_sessions ? 'disabled aria-disabled="true"' : ""}><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12"/><path d="M18 6 6 18"/></svg></button>`}</div>${!w.is_tracked || w.planned_comment ? `<div class="wod-detail-blocks">${renderWodParts(null, w.planned_comment)}</div>` : ""}${w.is_tracked ? renderWodWeeklyProgramming(p, w) : ""}</div></div>`
         )
         .join("") || programEmpty("Pas de WOD pour cette programmation")
     }</div></div></div><div class="movement-editor compact program-section program-subsection ${folded.has(p.id + ":movements") ? "collapsed" : ""}"><div class="program-section-heading program-section-toolbar"><button class="smallbtn section-collapse program-section-toggle" data-toggle-program-section="${p.id}:movements" aria-label="Replier les mouvements" aria-expanded="${!folded.has(p.id + ":movements")}">${folded.has(p.id + ":movements") ? "＋" : "−"}</button><span>Focus mouvement</span>${reorderToggle(p.id + ":movements", visibleProgramMovements(p.id).length, "Réorganiser les mouvements")}<button class="primary addsession-compact addwod" data-pick-movements="${p.id}" aria-label="Ajouter un mouvement depuis le catalogue" title="Ajouter un mouvement depuis le catalogue">＋</button></div><div class="program-subsection-body"><div class="program-movement-list">${
@@ -728,6 +738,14 @@ $("#programform").onsubmit = async e => {
 const weeklyWodForm = $("#weeklywodform");
 let weeklyWodDraft, wodTemplateContent;
 function openWod(pid, w = null, week = "") {
+  if (
+    personalWodLocked(
+      programs.find(p => p.id === pid),
+      w,
+      week
+    )
+  )
+    return toast(COMPLETED_WOD_MESSAGE);
   const f = $("#wodform"),
     weekly = !!(week && w?.is_tracked);
   f.hidden = weekly;

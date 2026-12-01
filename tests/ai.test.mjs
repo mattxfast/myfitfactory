@@ -219,7 +219,7 @@ test("WOD de programme : mouvements à travailler, repris par l'IA et acceptés 
 test("IA : suivi des tokens et du coût, réservé à l'administrateur", async () => {
   assert.equal((await alice.get("/admin/ai-usage")).status, 403);
   const before = (await admin.get("/admin/ai-usage")).data;
-  assert.equal((await alice.post(`/wods/${wodId}/generate`, options())).status, 200);
+  assert.equal((await alice.post(`/wods/${wodId}/generate`, options({week_start: addDays(week, 7)}))).status, 200);
   const res = await admin.get("/admin/ai-usage");
   assert.equal(res.status, 200, JSON.stringify(res.data));
   const wod = res.data.features.find(f => f.feature === "wod"),

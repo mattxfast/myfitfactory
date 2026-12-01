@@ -153,7 +153,8 @@ async function generateProgram(f, request) {
   for (const week of weeks)
     for (let i = 0; i < perWeek; i++) {
       const w = targets[i];
-      if (!w || f.replace.checked || !weeklyWodContent(w.id, week).trim()) slots.push({week, index: i});
+      if (!w || (!personalWodLocked(p, w, week) && (f.replace.checked || !weeklyWodContent(w.id, week).trim())))
+        slots.push({week, index: i});
     }
   if (!confirmSlots(slots, weeks)) return false;
   for (let i = targets.length; i < perWeek; i++) {
@@ -234,9 +235,12 @@ async function runSlots(slots, request, requestFor = () => request) {
 // Un WOD sur toutes les semaines du programme (page Programmes).
 async function generateWodWeeks(f, request) {
   const pid = f.program_id.value,
-    weeks = programWeeks(programs.find(x => x.id === pid)),
+    p = programs.find(x => x.id === pid),
+    weeks = programWeeks(p),
     wod = visibleWods(pid).find(x => x.id === f.wod_id.value),
-    slots = weeks.filter(week => f.replace.checked || !weeklyWodContent(wod.id, week).trim());
+    slots = weeks.filter(
+      week => !personalWodLocked(p, wod, week) && (f.replace.checked || !weeklyWodContent(wod.id, week).trim())
+    );
   if (!confirmSlots(slots, weeks)) return false;
   const done = await runSlots(
     slots.map(week => ({week, wod})),

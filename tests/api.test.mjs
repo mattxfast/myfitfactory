@@ -304,35 +304,35 @@ test("scores des WOD de programmation : saisie facultative et historique personn
   assert.equal((await alice.post("/sessions", first)).data.id, first.client_id);
   assert.deepEqual((await bob.get(path)).data.scores, []);
 
-  // Les WOD changent de configuration sans changer l’unité des scores précédents.
-  assert.equal((await alice.put(`/wods/${wid}`, {...fields, score_type: "time"})).status, 200);
+  assert.equal((await alice.put(`/wods/${wid}`, {...fields, score_type: "time"})).status, 409);
   assert.equal((await alice.put(`/sessions/${first.client_id}`, {...first, score_value: 5})).status, 200);
-  assert.equal((await alice.post("/sessions", {...body, score_value: 86401})).status, 400);
-  const second = await alice.post("/sessions", {...body, score_value: 125});
+  const time = await alice.post(wods, {...fields, name: "Score temps", score_type: "time"});
+  assert.equal(time.status, 200);
+  const timeBody = {...body, wod_id: time.data.id};
+  const timePath = `/wods/${time.data.id}/scores`;
+  assert.equal((await alice.post("/sessions", {...timeBody, score_value: 86401})).status, 400);
+  const second = await alice.post("/sessions", {...timeBody, score_value: 125});
   assert.equal(second.status, 200);
-  assert.equal((await alice.put(`/wods/${wid}`, {...fields, score_type: "load"})).status, 200);
-  assert.equal((await alice.put(`/wods/${wid}`, fields)).status, 200);
-  assert.equal((await alice.post("/sessions", {...body, score_value: 0})).status, 400);
-  const third = await alice.post("/sessions", {...body, session_date: addDays(today(), -1), score_value: 82.5});
+  const load = await alice.post(wods, {...fields, name: "Score charge", score_type: "load"});
+  assert.equal(load.status, 200);
+  const loadBody = {...body, wod_id: load.data.id};
+  assert.equal((await alice.post("/sessions", {...loadBody, score_value: 0})).status, 400);
+  const third = await alice.post("/sessions", {...loadBody, session_date: addDays(today(), -1), score_value: 82.5});
   assert.equal(third.status, 200);
-  const scores = (await alice.get(path)).data.scores;
   assert.deepEqual(
-    scores.map(s => [s.score_type, s.score_value]),
-    [
-      ["time", 125],
-      ["load", 82.5],
-      ["rounds", 5],
-    ]
+    (await alice.get(path)).data.scores.map(s => [s.score_type, s.score_value]),
+    [["rounds", 5]]
+  );
+  assert.deepEqual(
+    (await alice.get(`/wods/${load.data.id}/scores`)).data.scores.map(s => [s.score_type, s.score_value]),
+    [["load", 82.5]]
   );
   const week = (await alice.get(`/week-data?from=${today()}&to=${today()}`)).data.sessions;
   assert.equal(week.find(s => s.id === second.data.id).score_type, "time");
-  assert.equal((await alice.put(`/sessions/${second.data.id}`, body)).status, 200);
-  assert.equal((await alice.get(path)).data.scores[0].score_value, 125, "une ancienne saisie préserve le score");
-  assert.equal((await alice.put(`/sessions/${second.data.id}`, {...body, score_value: null})).status, 200);
+  assert.equal((await alice.put(`/sessions/${second.data.id}`, timeBody)).status, 200);
+  assert.equal((await alice.get(timePath)).data.scores[0].score_value, 125, "une ancienne saisie préserve le score");
+  assert.equal((await alice.put(`/sessions/${second.data.id}`, {...timeBody, score_value: null})).status, 200);
   assert.equal((await alice.del(`/sessions/${third.data.id}`)).status, 200);
-  assert.deepEqual(
-    (await alice.get(path)).data.scores.map(s => s.id),
-    [first.client_id]
-  );
+  assert.deepEqual((await alice.get(timePath)).data.scores, []);
   assert.deepEqual((await alice.get(`/wods/${wodId}/scores`)).data.scores, []);
 });

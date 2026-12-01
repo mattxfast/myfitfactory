@@ -53,6 +53,9 @@ import {
   WOD_ID,
   LEGACY_WOD_VERSION,
   externalWodInput,
+  COMPLETED_WOD,
+  PERSONAL_WOD_UNLOCKED,
+  PERSONAL_WOD_WEEK_UNLOCKED,
   programWodState,
   generatedProgramStatements,
   saveFreeWodStatement,
@@ -1990,7 +1993,7 @@ async function boxWodMovementStatements(e, wodId, ids) {
   ];
 }
 // Mouvements à travailler d'un WOD de programme : remplacés en entier (identifiants du catalogue valides seulement).
-async function programWodMovementStatements(e, wodId, ids) {
+async function programWodMovementStatements(e, wodId, ids, allowed = "1", gate = []) {
   const unique = [...new Set((Array.isArray(ids) ? ids : []).map(String).filter(Boolean))].slice(0, 50),
     valid = unique.length
       ? (
@@ -2000,9 +2003,13 @@ async function programWodMovementStatements(e, wodId, ids) {
         ).results.map(x => x.id)
       : [];
   return [
-    e.DB.prepare("DELETE FROM program_wod_movements WHERE wod_id=?").bind(wodId),
+    e.DB.prepare("DELETE FROM program_wod_movements WHERE wod_id=? AND " + allowed).bind(wodId, ...gate),
     ...valid.map(id =>
-      e.DB.prepare("INSERT INTO program_wod_movements(wod_id,catalog_movement_id) VALUES(?,?)").bind(wodId, id)
+      e.DB.prepare("INSERT INTO program_wod_movements(wod_id,catalog_movement_id) SELECT ?,? WHERE " + allowed).bind(
+        wodId,
+        id,
+        ...gate
+      )
     ),
   ];
 }
@@ -2887,12 +2894,13 @@ async function programData(e, userId, context = null) {
       .all(),
     e.DB.prepare(
       "SELECT w.*,EXISTS(SELECT 1 FROM training_sessions s WHERE s.wod_id=w.id) AS has_sessions," +
+        "(SELECT json_group_array(DISTINCT date(s.session_date,'-6 days','weekday 1')) FROM training_sessions s WHERE s.wod_id=w.id AND s.user_id=w.user_id AND s.user_id=?) AS completed_weeks," +
         PROGRAM_WOD_MOVEMENTS +
         " FROM program_wods w JOIN programs p ON p.id=w.program_id WHERE " +
         ACCESS +
         " AND (w.name<>'__AUTRES__' OR p.user_id=?) ORDER BY w.program_id,w.sort_order,w.created_at"
     )
-      .bind(...accessIds, userId)
+      .bind(userId, ...accessIds, userId)
       .all(),
     e.DB.prepare(
       "SELECT pm.* FROM program_movements pm JOIN programs p ON p.id=pm.program_id WHERE " +
@@ -2928,6 +2936,7 @@ async function programData(e, userId, context = null) {
     }
   const programOfWod = new Map();
   for (const row of withMovementIds(w.results)) {
+    row.completed_weeks = JSON.parse(row.completed_weeks || "[]");
     (wods[row.program_id] ??= []).push(row);
     programOfWod.set(row.id, row.program_id);
   }
@@ -3238,6 +3247,7 @@ async function generatedWodState(e, userId, target) {
     if (!old || old.program_id !== target.program_id) return {error: "WOD introuvable.", status: 404};
     if (old.start_monday > addDays(target.week_start, 6) || old.end_monday < target.week_start)
       return {error: "Cette semaine est hors période du programme.", status: 400};
+    if (old.locked) return {error: COMPLETED_WOD, status: 409};
     return {version: old.edit_version, previous_content: old.content};
   }
   const old = await e.DB.prepare(
@@ -3590,6 +3600,19 @@ async function externalProgramEdit(r, e, userId, preview) {
   });
   if (models?.some(model => model.id && !oldModels.some(old => old.id === model.id)))
     return invalid("Un modèle est archivé ou n’appartient pas au programme.");
+  if (
+    models?.some(model => {
+      if (!before.sessions.some(([, id]) => id === model.id)) return false;
+      const old = oldModels.find(row => row.id === model.id);
+      return (
+        model.name !== old.name ||
+        model.instructions !== old.instructions ||
+        model.duration_minutes !== old.duration_minutes ||
+        JSON.stringify([...model.movement_ids].sort()) !== JSON.stringify([...old.movement_ids].sort())
+      );
+    })
+  )
+    return invalid(COMPLETED_WOD);
   const omissions = models ? oldModels.filter(old => !models.some(m => m.id === old.id)) : [];
   const activeModels = models ?? oldModels;
   if (models?.some(model => before.models.some(w => (w.archived || omissions.includes(w)) && w.name === model.name)))
@@ -5769,6 +5792,7 @@ async function api(r, e, p, ctx = null, apiUser = null) {
     if (!wod) return json({error: "WOD introuvable."}, 404);
     if (addDays(week, 6) < wod.start_monday || week > wod.end_monday)
       return json({error: "Cette semaine est hors période du programme."}, 400);
+    if (wod.locked) return json({error: COMPLETED_WOD}, 409);
     if (b.edit_version !== undefined && b.edit_version !== wod.edit_version) return json({error: WOD_CONFLICT}, 412);
     const used = await e.DB.prepare(
       "SELECT COUNT(*) AS n FROM ai_generations WHERE user_id=? AND created_at>datetime('now','-1 day')"
@@ -5843,8 +5867,11 @@ async function api(r, e, p, ctx = null, apiUser = null) {
           out.model
         ),
       ]);
-    if (!saved.meta.changes)
+    if (!saved.meta.changes) {
+      const current = await programWodState(e.DB, u.id, m[1], week);
+      if (current?.locked) return json({error: COMPLETED_WOD}, 409);
       return json({error: "La programmation a changé. Actualise le WOD avant de le régénérer."}, 412);
+    }
     return json({ok: true, content, wod: out.wod});
   }
   // WOD du jour : génération par IA (aujourd'hui ou demain, heure de Paris), remplacement (« Autre WOD ») tant
@@ -6246,12 +6273,15 @@ async function api(r, e, p, ctx = null, apiUser = null) {
       return json({error: "Cette semaine est hors période du programme."}, 400);
     // Texte modifié à la main : les blocs générés par l'IA ne correspondent plus, ils sont oubliés.
     const version = uid().replaceAll("-", "");
-    await e.DB.batch([
+    const [, saved] = await e.DB.batch([
       coachHistoryStatement(e, m[1], week, content),
       e.DB.prepare(
-        "INSERT INTO weekly_wod_programming(wod_id,user_id,week_start,content,edit_version,updated_at) VALUES(?,?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(wod_id,week_start) DO UPDATE SET blocks=CASE WHEN weekly_wod_programming.content=excluded.content THEN weekly_wod_programming.blocks ELSE NULL END,content=excluded.content,edit_version=excluded.edit_version,updated_at=CURRENT_TIMESTAMP"
-      ).bind(m[1], u.id, week, content, version),
+        `INSERT INTO weekly_wod_programming(wod_id,user_id,week_start,content,edit_version,updated_at)
+         SELECT w.id,w.user_id,?,?,?,CURRENT_TIMESTAMP FROM program_wods w JOIN programs p ON p.id=w.program_id
+         WHERE w.id=? AND w.user_id=? AND ${PERSONAL_WOD_WEEK_UNLOCKED} ON CONFLICT(wod_id,week_start) DO UPDATE SET blocks=CASE WHEN weekly_wod_programming.content=excluded.content THEN weekly_wod_programming.blocks ELSE NULL END,content=excluded.content,edit_version=excluded.edit_version,updated_at=CURRENT_TIMESTAMP`
+      ).bind(week, content, version, m[1], u.id, week, week),
     ]);
+    if (!saved.meta.changes) return json({error: COMPLETED_WOD}, 409);
     return json({ok: true, edit_version: version});
   }
   m = p.match(/^\/api\/wods\/([\w-]+)$/);
@@ -6274,12 +6304,16 @@ async function api(r, e, p, ctx = null, apiUser = null) {
     // Type de WOD : changé seulement s'il est envoyé (vide = type par défaut).
     const wodType = await wodTypeOf(e, b.type_id);
     if (wodType.error) return json({error: wodType.error}, 400);
+    const unlocked = `EXISTS (SELECT 1 FROM program_wods w JOIN programs p ON p.id=w.program_id
+      WHERE w.id=? AND w.user_id=? AND ${PERSONAL_WOD_UNLOCKED})`,
+      gate = [m[1], u.id];
     try {
-      const result = await e.DB.prepare(
-        // Programme de coach publié : un WOD suivi le reste (son contenu semaine par semaine est déjà proposé).
-        "UPDATE program_wods SET name=?,planned_comment=?,activity_id=?,duration_minutes=?,is_tracked=CASE WHEN program_id IN (SELECT id FROM programs WHERE coach_mode IS NOT NULL AND published_at IS NOT NULL) THEN is_tracked ELSE ? END,score_type=COALESCE(?,score_type),type_id=CASE WHEN ? THEN ? ELSE type_id END WHERE id=? AND user_id=?"
-      )
-        .bind(
+      const [result] = await e.DB.batch([
+        e.DB.prepare(
+          // Programme de coach publié : un WOD suivi le reste (son contenu semaine par semaine est déjà proposé).
+          "UPDATE program_wods SET name=?,planned_comment=?,activity_id=?,duration_minutes=?,is_tracked=CASE WHEN program_id IN (SELECT id FROM programs WHERE coach_mode IS NOT NULL AND published_at IS NOT NULL) THEN is_tracked ELSE ? END,score_type=COALESCE(?,score_type),type_id=CASE WHEN ? THEN ? ELSE type_id END WHERE id=? AND user_id=? AND " +
+            unlocked
+        ).bind(
           name,
           String(b.planned_comment || "").slice(0, 3000),
           b.activity_id,
@@ -6288,17 +6322,22 @@ async function api(r, e, p, ctx = null, apiUser = null) {
           b.score_type ?? null,
           b.type_id !== undefined ? 1 : 0,
           wodType.id,
-          m[1],
-          u.id
-        )
-        .run();
-      if (!result.meta?.changes) return json({error: "WOD introuvable."}, 404);
+          ...gate,
+          ...gate
+        ),
+        ...(Array.isArray(b.catalog_movement_ids)
+          ? await programWodMovementStatements(e, m[1], b.catalog_movement_ids, unlocked, gate)
+          : []),
+      ]);
+      if (!result.meta?.changes) {
+        const owned = await e.DB.prepare("SELECT id FROM program_wods WHERE id=? AND user_id=?")
+          .bind(...gate)
+          .first();
+        return owned ? json({error: COMPLETED_WOD}, 409) : json({error: "WOD introuvable."}, 404);
+      }
     } catch {
       return json({error: "Ce nom de WOD existe déjà dans le programme."}, 409);
     }
-    // Mouvements à travailler : remplacés seulement si la liste est envoyée (WOD vérifié ci-dessus : le sien).
-    if (Array.isArray(b.catalog_movement_ids))
-      await e.DB.batch(await programWodMovementStatements(e, m[1], b.catalog_movement_ids));
     return json({ok: true});
   }
   if (m && r.method === "DELETE") {

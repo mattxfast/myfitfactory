@@ -265,42 +265,6 @@ test("préparation sans écriture, validation stricte puis programmation externe
   assert.equal(iaCalls.length, 0);
 });
 
-test("régénération dans les deux sens, historique et objectifs indépendants de la programmation", async () => {
-  const original = await idOf(
-    call(key, "POST", "/sessions", session({cardio_intensity: 3, catalog_movement_ids: [squat]}))
-  );
-  await idOf(call(key, "POST", "/sessions", session({cardio_intensity: 0, catalog_movement_ids: [squat]})));
-  await idOf(call(key, "POST", "/sessions", session({wod_id: "other", cardio_intensity: 4})));
-  await idOf(call(key, "POST", "/sessions", session({program_id: "none", wod_id: "other"})));
-  await ok(call(key, "POST", "/weekly-plans", {week_start: week, wod_id: model2}, {"Idempotency-Key": keyAt()}));
-  const saved = await weekRows();
-  const ai = await ok(alice.post("/wods/" + model + "/generate", {...integrated, week_start: week}));
-  assert.match(JSON.stringify(iaCalls[0]), /Progression par paliers/);
-  assert.equal(iaCalls.length, 1);
-  const external = draft(scheduled(), {move: bike});
-  const p = await ok(preview(external));
-  assert.equal(p.operation, "replace");
-  assert.equal(p.previous_content, ai.content);
-  await ok(apply(external, p));
-  assert.equal(iaCalls.length, 1);
-  assert.deepEqual((await weekRows()).sessions, saved.sessions);
-  const c = await ok(context());
-  assert.equal(c.week.sessions_count, 4);
-  assert.equal(c.week.intense_cardio_exposures, 2);
-  assert.deepEqual(c.week.completed_sessions.map(s => s.cardio_intensity).sort(), [0, 3, 4, null]);
-  assert.equal(c.week.completed_sessions.find(s => s.id === original).actual_comment, "Séance historique");
-  const p0 = c.programs[0];
-  assert.equal(p0.week.sessions_count, 3);
-  assert.equal(p0.week.workouts_count_toward_target, 1);
-  assert.equal(p0.week.intense_cardio_exposures, 2);
-  assert.deepEqual(p0.week.remaining_wod_ids, [model2]);
-  assert.equal(p0.week.movement_coverage.worked, 1);
-  assert.equal(p0.week.movement_coverage.movements[0].sessions_count, 2);
-  assert.equal(c.recent.movement_frequency[0].sessions_count, 2);
-  assert.ok(p0.workout_models.find(w => w.id === model2).plan_version);
-  assert.equal(c.performance.records.length, 1);
-});
-
 test("préconditions, écritures concurrentes, édition manuelle et idempotence", async () => {
   const a = draft(scheduled(), {title: "Un", move: bike}),
     b = draft(scheduled(), {title: "Deux"});
@@ -327,6 +291,57 @@ test("préconditions, écritures concurrentes, édition manuelle et idempotence"
   assert.equal((await apply(a, latest)).status, 412);
   assert.equal((await apply(b, current, {id: key})).status, 200);
   assert.equal((await apply(a, latest, {id: keyAt(Math.floor(Date.now() / 1000) - 86401)})).status, 409);
+});
+
+test("régénération dans les deux sens, historique et objectifs indépendants de la programmation", async () => {
+  const ai = await ok(alice.post("/wods/" + model + "/generate", {...integrated, week_start: week}));
+  assert.match(JSON.stringify(iaCalls[0]), /Progression par paliers/);
+  assert.equal(iaCalls.length, 1);
+  const external = draft(scheduled(), {move: bike});
+  const p = await ok(preview(external));
+  assert.equal(p.operation, "replace");
+  assert.equal(p.previous_content, ai.content);
+  await ok(apply(external, p));
+  assert.equal(iaCalls.length, 1);
+  const prepared = await ok(preview(external));
+  const published = (await programRows()).find(row => row.week_start === week);
+  const original = await idOf(
+    call(key, "POST", "/sessions", session({cardio_intensity: 3, catalog_movement_ids: [squat]}))
+  );
+  await idOf(call(key, "POST", "/sessions", session({cardio_intensity: 0, catalog_movement_ids: [squat]})));
+  await idOf(call(key, "POST", "/sessions", session({wod_id: "other", cardio_intensity: 4})));
+  await idOf(call(key, "POST", "/sessions", session({program_id: "none", wod_id: "other"})));
+  await ok(call(key, "POST", "/weekly-plans", {week_start: week, wod_id: model2}, {"Idempotency-Key": keyAt()}));
+  const saved = await weekRows();
+  assert.equal((await preview(external)).status, 409);
+  assert.equal((await apply(external, prepared)).status, 409);
+  assert.equal((await alice.post("/wods/" + model + "/generate", {...integrated, week_start: week})).status, 409);
+  assert.equal(
+    (await alice.put("/wods/" + model + "/weekly-programming", {week_start: week, content: "Réécriture"})).status,
+    409
+  );
+  const later = addDays(week, 7);
+  await ok(alice.put("/wods/" + model + "/weekly-programming", {week_start: later, content: "Semaine suivante"}));
+  const programData = await ok(alice.get("/program-data"));
+  assert.deepEqual(programData.wods[program].find(w => w.id === model).completed_weeks, [week]);
+  assert.equal((await programRows()).find(row => row.week_start === week).content, published.content);
+  assert.equal(iaCalls.length, 1);
+  assert.deepEqual((await weekRows()).sessions, saved.sessions);
+  const c = await ok(context());
+  assert.equal(c.week.sessions_count, 4);
+  assert.equal(c.week.intense_cardio_exposures, 2);
+  assert.deepEqual(c.week.completed_sessions.map(s => s.cardio_intensity).sort(), [0, 3, 4, null]);
+  assert.equal(c.week.completed_sessions.find(s => s.id === original).actual_comment, "Séance historique");
+  const p0 = c.programs[0];
+  assert.equal(p0.week.sessions_count, 3);
+  assert.equal(p0.week.workouts_count_toward_target, 1);
+  assert.equal(p0.week.intense_cardio_exposures, 2);
+  assert.deepEqual(p0.week.remaining_wod_ids, [model2]);
+  assert.equal(p0.week.movement_coverage.worked, 1);
+  assert.equal(p0.week.movement_coverage.movements[0].sessions_count, 2);
+  assert.equal(c.recent.movement_frequency[0].sessions_count, 2);
+  assert.ok(p0.workout_models.find(w => w.id === model2).plan_version);
+  assert.equal(c.performance.records.length, 1);
 });
 
 test("plusieurs WOD libres, édition depuis myFitFactory et séance réelle protégée", async () => {
@@ -501,6 +516,11 @@ test("une modification protège les séances réalisées et leurs mouvements coc
   const blocked = {program_id: pid, drafts: [{wod_id: performed, week_start: week, wod: out}]};
   assert.equal((await call(foreign, "POST", route + "/preview", blocked)).status, 404);
   assert.equal((await call(edit, "POST", route + "/preview", blocked)).status, 409);
+  assert.equal(
+    (await call(edit, "POST", route + "/preview", {program_id: pid, models: [{id: performed, name: "Renommé"}]}))
+      .status,
+    409
+  );
   const change = {program_id: pid, models: [{id: upcoming, name: "Endurance"}], focus: []};
   const preview = await ok(call(edit, "POST", route + "/preview", change));
   await ok(
