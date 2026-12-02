@@ -98,6 +98,11 @@ FFOffline.init({
   onDropped: (op, e) => toast("Une modification hors ligne a été refusée : " + e.message),
 });
 $("#syncstatus").onclick = () => FFOffline.flush();
+navigator.serviceWorker?.addEventListener("message", event => {
+  if (event.data?.type !== "open-nutrition" || !user) return;
+  nutritionDay = today();
+  switchView("nutrition");
+});
 document.addEventListener("visibilitychange", refreshWodsOnResume);
 window.addEventListener("pageshow", event => {
   if (event.persisted) refreshWodsOnResume();

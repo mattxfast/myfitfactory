@@ -1,7 +1,7 @@
 // FitFactory — service worker : rend l'application installable et utilisable hors connexion.
 // Stratégie « réseau d'abord » : la dernière version publiée est toujours servie quand le réseau répond ;
 // le cache ne sert que de secours hors connexion. Les appels /api/ ne sont jamais mis en cache.
-const CACHE = "fitfactory-v86";
+const CACHE = "fitfactory-v87";
 const SHELL = [
   "/",
   "/index.html",
@@ -103,8 +103,13 @@ self.addEventListener("notificationclick", event => {
   event.notification.close();
   event.waitUntil(
     self.clients.matchAll({type: "window", includeUncontrolled: true}).then(list => {
-      for (const client of list) if ("focus" in client) return client.focus();
-      return self.clients.openWindow(event.notification.data?.url || "/");
+      const url = event.notification.data?.url || "/";
+      for (const client of list) {
+        if (!("focus" in client)) continue;
+        if (url === "/?alimentation=1") client.postMessage({type: "open-nutrition"});
+        return client.focus();
+      }
+      return self.clients.openWindow(url);
     })
   );
 });

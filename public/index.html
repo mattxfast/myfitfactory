@@ -628,27 +628,47 @@
             </div>
             <div class="admin-group-body">
               <section class="profile-export-card" id="remindercard">
-                <p class="muted">
-                  Une notification si tu n’as pas enregistré de séance depuis quelques jours. Réglage de ton compte,
-                  envoyé sur chaque appareil où les notifications sont autorisées.
-                </p>
-                <label class="reminder-switch"><input type="checkbox" id="reminderenabled" />Activer les rappels</label>
-                <p id="reminderhint" class="reminder-hint" hidden></p>
-                <button type="button" class="smallbtn" id="reminderallow" hidden>
-                  Recevoir les rappels sur cet appareil
-                </button>
+                <label class="reminder-switch"><input type="checkbox" id="reminderenabled" />Rappel WOD</label>
                 <div id="reminderoptions" class="reminder-options" hidden>
-                  <p class="reminder-legend">Me rappeler après</p>
+                  <p class="reminder-legend">Nombre de jours sans séance</p>
                   <div
                     class="choice-chips"
                     id="reminderdays"
                     role="radiogroup"
                     aria-label="Nombre de jours sans séance"
                   ></div>
-                  <p class="reminder-legend">Vers</p>
-                  <div class="choice-chips" id="reminderhours" role="radiogroup" aria-label="Heure du rappel"></div>
-                  <button type="button" class="smallbtn" id="remindertest">Envoyer une notification de test</button>
+                  <p class="reminder-legend">Heure du rappel WOD</p>
+                  <div class="choice-chips" id="reminderhours" role="radiogroup" aria-label="Heure du rappel WOD"></div>
                 </div>
+                <div id="nutritionremindergroup" class="reminder-options" hidden>
+                  <label class="reminder-switch"
+                    ><input type="checkbox" id="nutritionreminderenabled" />Rappel repas</label
+                  >
+                  <div id="nutritionreminderoptions" class="reminder-options" hidden>
+                    <p class="reminder-legend">Délai sans repas</p>
+                    <div
+                      class="choice-chips"
+                      id="nutritionreminderdays"
+                      role="radiogroup"
+                      aria-label="Délai sans repas"
+                    ></div>
+                    <p class="muted">Aujourd’hui correspond à un rappel dès le soir où aucun repas n’est enregistré.</p>
+                    <p class="reminder-legend">Heure du rappel repas</p>
+                    <div
+                      class="choice-chips"
+                      id="nutritionreminderhours"
+                      role="radiogroup"
+                      aria-label="Heure du rappel repas"
+                    ></div>
+                  </div>
+                </div>
+                <p id="reminderhint" class="reminder-hint" hidden></p>
+                <button type="button" class="smallbtn" id="reminderallow" hidden>
+                  Recevoir les rappels sur cet appareil
+                </button>
+                <button type="button" class="smallbtn" id="remindertest" hidden>
+                  Envoyer une notification de test
+                </button>
                 <div id="reminderstatus" class="error" role="status"></div>
               </section>
             </div>

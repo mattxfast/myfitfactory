@@ -178,6 +178,24 @@ test("rappels : configuration, validation de l'abonnement et des réglages", asy
   assert.equal((await alice.get("/push/config")).data.devices, 0);
 });
 
+test("rappels repas : réglages du compte distincts des rappels WOD", async () => {
+  const before = (await alice.get("/preferences")).data;
+  assert.deepEqual(before.nutrition_reminders, {enabled: 0, days: 0, hour: 21});
+  assert.equal((await client(worker.base).put("/preferences", {nutrition_reminders: {enabled: 1}})).status, 401);
+  for (const invalid of [{days: -1}, {days: null}, {hour: 25}, {enabled: "0"}, null]) {
+    assert.equal((await alice.put("/preferences", {nutrition_reminders: invalid})).status, 400);
+  }
+  assert.equal((await alice.put("/preferences", {nutrition_reminders: {enabled: true}})).status, 200);
+  assert.equal((await alice.put("/preferences", {nutrition_reminders: {days: 2, hour: 22}})).status, 200);
+  assert.equal((await alice.put("/preferences", {nutrition_reminders: {days: 2, hour: 22}})).status, 200);
+  const updated = (await alice.get("/preferences")).data;
+  assert.deepEqual(updated.nutrition_reminders, {enabled: 1, days: 2, hour: 22});
+  assert.deepEqual(updated.reminders, before.reminders);
+  assert.deepEqual((await bob.get("/preferences")).data.nutrition_reminders, before.nutrition_reminders);
+  assert.equal((await alice.put("/preferences", {nutrition_reminders: {enabled: false}})).status, 200);
+  assert.deepEqual((await alice.get("/preferences")).data.nutrition_reminders, {enabled: 0, days: 2, hour: 22});
+});
+
 test("mot de passe oublié : réponse identique, lien unique, ancien mot de passe refusé", async () => {
   const unknown = await client(worker.base).post("/password/forgot", {email: "personne@test.local"});
   const known = await client(worker.base).post("/password/forgot", {email: "alice@test.local"});

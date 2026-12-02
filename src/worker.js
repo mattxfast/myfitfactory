@@ -985,6 +985,16 @@ async function ensureV2Schema(env) {
         }
       }
     });
+    await runMigration("v60-nutrition-reminders", async () => {
+      await env.DB.batch([
+        env.DB.prepare(
+          "CREATE TABLE IF NOT EXISTS nutrition_reminder_settings (user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, days INTEGER NOT NULL DEFAULT 0, hour INTEGER NOT NULL DEFAULT 21, enabled INTEGER NOT NULL DEFAULT 0, last_sent_on TEXT)"
+        ),
+        env.DB.prepare(
+          "CREATE INDEX IF NOT EXISTS nutrition_reminders_hour ON nutrition_reminder_settings(hour,last_sent_on) WHERE enabled=1"
+        ),
+      ]);
+    });
   })().catch(err => {
     schemaReady = null;
     throw err;
@@ -993,7 +1003,9 @@ async function ensureV2Schema(env) {
 }
 // Rappels : notification si aucune séance depuis N jours, envoyée à l'heure choisie (heure de Paris).
 const REMINDER_DAYS = [2, 3, 4, 5, 7],
-  REMINDER_HOURS = [7, 12, 18, 20];
+  REMINDER_HOURS = [7, 12, 18, 20],
+  NUTRITION_REMINDER_DAYS = [0, 1, 2, 3, 4, 5, 7],
+  NUTRITION_REMINDER_HOURS = [18, 19, 20, 21, 22, 23];
 // Réglages par défaut définis par un administrateur (table app_settings) : thème et rappels des comptes qui n'ont
 // rien choisi. Le thème et les rappels sont propres à chaque compte, quel que soit l'appareil.
 const THEMES = ["light", "dark", "massilia", "massilia2"];
@@ -1013,18 +1025,37 @@ async function appDefaults(e) {
     reminders_enabled: v.default_reminders_enabled === "0" ? 0 : 1,
   };
 }
-// Réglages des rappels du compte (valeurs absentes : réglage actuel ou valeur par défaut).
-async function saveReminderSettings(e, userId, b) {
-  const current = await userReminders(e, userId),
-    days = b.days === undefined ? current.days : Number(b.days),
-    hour = b.hour === undefined ? current.hour : Number(b.hour),
-    enabled = b.enabled === undefined ? current.enabled : b.enabled ? 1 : 0;
-  if (!REMINDER_DAYS.includes(days) || !REMINDER_HOURS.includes(hour)) return "Réglage de rappel invalide.";
-  await e.DB.prepare(
-    "INSERT INTO reminder_settings(user_id,days,hour,enabled) VALUES(?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET days=excluded.days,hour=excluded.hour,enabled=excluded.enabled"
+// Une mise à jour partielle ne réécrit pas les autres choix du compte.
+function writeReminderSettings(e, table, userId, values, defaults) {
+  return e.DB.prepare(
+    `INSERT INTO ${table}(user_id,days,hour,enabled)
+     VALUES(?1,COALESCE(?2,?5),COALESCE(?3,?6),COALESCE(?4,?7))
+     ON CONFLICT(user_id) DO UPDATE SET
+       days=COALESCE(?2,${table}.days),
+       hour=COALESCE(?3,${table}.hour),
+       enabled=COALESCE(?4,${table}.enabled)`
   )
-    .bind(userId, days, hour, enabled)
+    .bind(userId, values.days, values.hour, values.enabled, defaults.days, defaults.hour, defaults.enabled)
     .run();
+}
+async function saveReminderSettings(e, userId, b) {
+  const days = b.days === undefined ? null : Number(b.days),
+    hour = b.hour === undefined ? null : Number(b.hour),
+    enabled = b.enabled === undefined ? null : b.enabled ? 1 : 0;
+  if ((days !== null && !REMINDER_DAYS.includes(days)) || (hour !== null && !REMINDER_HOURS.includes(hour)))
+    return "Réglage de rappel invalide.";
+  const d = await appDefaults(e);
+  await writeReminderSettings(
+    e,
+    "reminder_settings",
+    userId,
+    {days, hour, enabled},
+    {
+      days: d.reminder_days,
+      hour: d.reminder_hour,
+      enabled: d.reminders_enabled,
+    }
+  );
   return null;
 }
 async function userReminders(e, userId) {
@@ -1036,6 +1067,25 @@ async function userReminders(e, userId) {
     enabled: st ? st.enabled : d.reminders_enabled,
     defaults: d,
   };
+}
+function validNutritionReminders(b) {
+  return (
+    !!b &&
+    typeof b === "object" &&
+    !Array.isArray(b) &&
+    (b.days === undefined || NUTRITION_REMINDER_DAYS.includes(b.days)) &&
+    (b.hour === undefined || NUTRITION_REMINDER_HOURS.includes(b.hour)) &&
+    (b.enabled === undefined || [0, 1, true, false].includes(b.enabled))
+  );
+}
+function saveNutritionReminders(e, userId, b) {
+  return writeReminderSettings(
+    e,
+    "nutrition_reminder_settings",
+    userId,
+    {days: b.days ?? null, hour: b.hour ?? null, enabled: b.enabled === undefined ? null : Number(b.enabled)},
+    {days: 0, hour: 21, enabled: 0}
+  );
 }
 const parisHour = () =>
   Number(
@@ -1116,97 +1166,114 @@ function afterTagging(ctx, e, author, sessionId) {
   );
   return ctx?.waitUntil ? ctx.waitUntil(job) : job;
 }
-// Envoi des rappels compatible avec le plan gratuit de Cloudflare (10 ms de calcul, 50 appels sortants et 50 requêtes
-// D1 par exécution) : la tâche tourne chaque minute et envoie au plus REMINDER_BATCH notifications par passage (environ
-// 0,7 ms de calcul chacune) ; les suivantes partent aux passages suivants de la même heure (60 passages, soit jusqu'à
-// 600 notifications par créneau). Requêtes D1 par passage : environ 4, quel que soit le nombre de membres.
+// Les deux rappels partagent le même budget d’envoi par passage de la tâche planifiée.
 const REMINDER_BATCH = 10;
+const trainingStillDue = `NOT EXISTS (
+  SELECT 1 FROM training_sessions s WHERE s.user_id=rs.user_id AND s.session_date>date(?2,'-'||rs.days||' days')
+)`;
+const nutritionStillDue = `NOT EXISTS (
+  SELECT 1 FROM meals m WHERE m.user_id=rs.user_id AND m.meal_date BETWEEN date(?2,'-'||rs.days||' days') AND ?2
+) AND EXISTS (SELECT 1 FROM users u WHERE u.id=rs.user_id AND u.is_active=1)`;
+const REMINDERS = {
+  training: {
+    table: "reminder_settings",
+    stillDue: trainingStillDue,
+    lastDate: "(SELECT MAX(session_date) FROM training_sessions s WHERE s.user_id=rs.user_id)",
+    hours: REMINDER_HOURS,
+  },
+  nutrition: {
+    table: "nutrition_reminder_settings",
+    stillDue: nutritionStillDue,
+    lastDate: "NULL",
+    hours: NUTRITION_REMINDER_HOURS,
+  },
+};
+function reminderMessage(row, today) {
+  if (row.kind === "nutrition") {
+    const body =
+      row.days === 0
+        ? "Tu n’as pas de repas enregistré aujourd’hui. Pense à ajouter ce que tu as mangé."
+        : "Tu n’as enregistré aucun repas ces derniers jours. Pense à compléter ton journal.";
+    return {title: "myFitFactory", body, tag: "nutrition-reminder", url: "/?alimentation=1"};
+  }
+  const body = row.last_date
+    ? `Aucune séance depuis ${daysBetween(row.last_date, today)} jours. On s’y remet aujourd’hui ?`
+    : "Aucune séance enregistrée pour l’instant : on commence aujourd’hui ?";
+  return {title: "myFitFactory", body, tag: "reminder", url: "/"};
+}
 async function sendReminders(e) {
-  // TEST_PARIS_HOUR : uniquement pour les tests locaux (simule l'heure de Paris) ; jamais défini en production.
-  const hour = e.TEST_PARIS_HOUR ? Number(e.TEST_PARIS_HOUR) : parisHour();
-  if (!REMINDER_HOURS.includes(hour)) return {sent: 0};
-  const today = localToday(),
-    rows = (
-      await e.DB.prepare(
-        "SELECT rs.user_id,rs.days,(SELECT MAX(session_date) FROM training_sessions s WHERE s.user_id=rs.user_id) AS last_date FROM reminder_settings rs WHERE rs.hour=? AND rs.enabled=1 AND (rs.last_sent_on IS NULL OR rs.last_sent_on<>?) AND EXISTS(SELECT 1 FROM push_subscriptions p WHERE p.user_id=rs.user_id) ORDER BY rs.user_id LIMIT 300"
-      )
-        .bind(hour, today)
-        .all()
-    ).results;
-  if (!rows.length) return {sent: 0};
-  // Séance récente : rien à envoyer aujourd'hui, marqué comme traité pour ne plus être relu.
-  const done = [],
-    due = [];
-  for (const row of rows) {
-    const since = row.last_date ? daysBetween(row.last_date, today) : null;
-    if (since !== null && since < row.days) done.push(row.user_id);
-    else due.push({...row, since});
+  // Ces variables ne sont définies que dans les tests locaux.
+  const hour = e.TEST_PARIS_HOUR ? Number(e.TEST_PARIS_HOUR) : parisHour(),
+    today = e.TEST_PARIS_DATE || localToday();
+  const dueQueries = Object.entries(REMINDERS)
+    .filter(([, config]) => config.hours.includes(hour))
+    .map(
+      ([kind, config]) => `SELECT rs.user_id,rs.days,${config.lastDate} AS last_date,'${kind}' AS kind
+      FROM ${config.table} rs
+      WHERE rs.hour=?1 AND rs.enabled=1 AND rs.last_sent_on IS NOT ?2
+        AND EXISTS(SELECT 1 FROM push_subscriptions p WHERE p.user_id=rs.user_id)
+        AND ${config.stillDue}`
+    );
+  if (!dueQueries.length) return {sent: 0};
+  const {results: due} = await e.DB.prepare(dueQueries.join(" UNION ALL ") + " ORDER BY user_id,kind LIMIT ?3")
+    .bind(hour, today, REMINDER_BATCH)
+    .all();
+  if (!due.length) return {sent: 0};
+
+  const userIds = [...new Set(due.map(row => row.user_id))];
+  const {results: subs} = await e.DB.prepare(
+    `SELECT user_id,endpoint,p256dh,auth FROM push_subscriptions WHERE user_id IN (${userIds.map(() => "?").join(",")})`
+  )
+    .bind(...userIds)
+    .all();
+  const selected = [];
+  let count = 0;
+  for (const row of due) {
+    const devices = subs.filter(sub => sub.user_id === row.user_id);
+    if (!devices.length) continue;
+    // Un rappel est envoyé aux appareils de l’utilisateur ensemble. Le premier peut dépasser le budget.
+    if (count && count + devices.length > REMINDER_BATCH) break;
+    selected.push({row, devices});
+    count += devices.length;
   }
-  const batchUsers = due.slice(0, REMINDER_BATCH),
-    subs = batchUsers.length
-      ? (
-          await e.DB.prepare(
-            `SELECT user_id,endpoint,p256dh,auth FROM push_subscriptions WHERE user_id IN (${batchUsers.map(() => "?").join(",")})`
-          )
-            .bind(...batchUsers.map(x => x.user_id))
-            .all()
-        ).results
-      : [];
-  // Respect du plafond : un membre n'est traité que si toutes ses notifications tiennent dans le paquet.
-  const sending = [];
-  for (const user of batchUsers) {
-    const own = subs.filter(x => x.user_id === user.user_id);
-    if (sending.length && sending.length + own.length > REMINDER_BATCH) break;
-    own.forEach(sub => sending.push({sub, user}));
-    done.push(user.user_id);
-  }
-  const gone = [];
+  if (!selected.length) return {sent: 0};
+
+  const keys = await vapidKeys(e.DB),
+    subject = "mailto:" + (String(e.ADMIN_EMAIL || "").trim() || "admin@fitfactory.invalid"),
+    batch = {localKeys: await localEcdhKeys(), jwts: new Map()};
+  // Réserver chaque rappel avant l’envoi : un passage concurrent ne peut pas le réserver une seconde fois.
+  const claims = await e.DB.batch(
+    selected.map(({row}) => {
+      const {table, stillDue} = REMINDERS[row.kind];
+      return e.DB.prepare(
+        `UPDATE ${table} AS rs SET last_sent_on=?2
+         WHERE user_id=?3 AND hour=?1 AND days=?4 AND enabled=1 AND last_sent_on IS NOT ?2 AND ${stillDue}`
+      ).bind(hour, today, row.user_id, row.days);
+    })
+  );
+  const gone = new Set();
   let sent = 0;
-  if (sending.length) {
-    const keys = await vapidKeys(e.DB),
-      subject = "mailto:" + (String(e.ADMIN_EMAIL || "").trim() || "admin@fitfactory.invalid"),
-      batch = {localKeys: await localEcdhKeys(), jwts: new Map()};
-    await Promise.all(
-      sending.map(async ({sub, user}) => {
-        const body =
-          user.since === null
-            ? "Aucune séance enregistrée pour l’instant : on commence aujourd’hui ?"
-            : `Aucune séance depuis ${user.since} jours. On s’y remet aujourd’hui ?`;
+  await Promise.all(
+    selected.flatMap(({row, devices}, i) => {
+      if (!claims[i].meta.changes) return [];
+      const message = reminderMessage(row, today);
+      return devices.map(async sub => {
         try {
-          const status = await sendPush(
-            sub,
-            keys,
-            subject,
-            {title: "myFitFactory", body, tag: "reminder", url: "/"},
-            fetch,
-            batch
-          );
-          if (status === 404 || status === 410) gone.push(sub.endpoint);
+          const status = await sendPush(sub, keys, subject, message, fetch, batch);
+          if (status === 404 || status === 410) gone.add(sub.endpoint);
           else if (status >= 200 && status < 300) sent++;
           else console.error("myFitFactory push", {status});
         } catch (err) {
           console.error("myFitFactory push", {message: err?.message});
         }
-      })
-    );
-  }
-  const statements = [];
-  if (done.length)
-    statements.push(
-      e.DB.prepare(
-        `UPDATE reminder_settings SET last_sent_on=? WHERE user_id IN (${done.map(() => "?").join(",")})`
-      ).bind(today, ...done)
-    );
-  if (gone.length)
-    statements.push(
-      e.DB.prepare(`DELETE FROM push_subscriptions WHERE endpoint IN (${gone.map(() => "?").join(",")})`).bind(...gone)
-    );
-  if (statements.length) await e.DB.batch(statements);
-  return {
-    sent,
-    processed: done.length,
-    remaining: due.length - batchUsers.filter(u => done.includes(u.user_id)).length,
-  };
+      });
+    })
+  );
+  if (gone.size)
+    await e.DB.prepare(`DELETE FROM push_subscriptions WHERE endpoint IN (${[...gone].map(() => "?").join(",")})`)
+      .bind(...gone)
+      .run();
+  return {sent};
 }
 // Séances « hors programme » : rattachées à un programme technique caché (is_default=1, 1970 → 2100), créé à la demande.
 // Le front envoie program_id = "none" ; aucun programme par défaut n'est à créer par l'utilisateur.
@@ -4486,7 +4553,9 @@ async function api(r, e, p, ctx = null, apiUser = null) {
   if (r.method === "GET" && p === "/api/preferences") {
     const st = await userReminders(e, u.id),
       row = await e.DB.prepare(
-        "SELECT theme,box_prompt_dismissed,interface_mode,common_wod_enabled FROM users WHERE id=?"
+        `SELECT u.theme,u.box_prompt_dismissed,u.interface_mode,u.common_wod_enabled,
+          n.enabled AS nutrition_enabled,n.days AS nutrition_days,n.hour AS nutrition_hour
+         FROM users u LEFT JOIN nutrition_reminder_settings n ON n.user_id=u.id WHERE u.id=?`
       )
         .bind(u.id)
         .first();
@@ -4499,11 +4568,24 @@ async function api(r, e, p, ctx = null, apiUser = null) {
       coach: u.coach_status === "approved" || u.coach_status === "pending" ? u.coach_status : null,
       default_theme: st.defaults.theme,
       reminders: {enabled: st.enabled, days: st.days, hour: st.hour},
-      choices: {themes: THEMES, days: REMINDER_DAYS, hours: REMINDER_HOURS},
+      nutrition_reminders: {
+        enabled: row?.nutrition_enabled ?? 0,
+        days: row?.nutrition_days ?? 0,
+        hour: row?.nutrition_hour ?? 21,
+      },
+      choices: {
+        themes: THEMES,
+        days: REMINDER_DAYS,
+        hours: REMINDER_HOURS,
+        nutrition_days: NUTRITION_REMINDER_DAYS,
+        nutrition_hours: NUTRITION_REMINDER_HOURS,
+      },
     });
   }
   if (r.method === "PUT" && p === "/api/preferences") {
     const b = await r.json();
+    if (b.nutrition_reminders !== undefined && !validNutritionReminders(b.nutrition_reminders))
+      return json({error: "Réglage du rappel repas invalide."}, 400);
     if (b.interface !== undefined && !INTERFACES.includes(b.interface))
       return json({error: "Interface invalide."}, 400);
     if (b.interface === "simple" && (await hasTrainingProgram(e, u.id)))
@@ -4522,6 +4604,7 @@ async function api(r, e, p, ctx = null, apiUser = null) {
       const error = await saveReminderSettings(e, u.id, b.reminders);
       if (error) return json({error}, 400);
     }
+    if (b.nutrition_reminders !== undefined) await saveNutritionReminders(e, u.id, b.nutrition_reminders);
     if (b.box_prompt_dismissed !== undefined)
       await e.DB.prepare("UPDATE users SET box_prompt_dismissed=? WHERE id=?")
         .bind(b.box_prompt_dismissed ? 1 : 0, u.id)

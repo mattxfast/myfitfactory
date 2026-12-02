@@ -239,8 +239,13 @@ function showApp() {
   $("#auth").hidden = true;
   applyTheme(themePreference());
   $("#dashboard").hidden = false;
-  // Première page pour tous (utilisateur, gestionnaire ou administrateur) : les séances.
-  switchView("sessions");
+  const url = new URL(location.href);
+  if (url.searchParams.get("alimentation") === "1") {
+    url.searchParams.delete("alimentation");
+    history.replaceState(null, "", url);
+    nutritionDay = today();
+    switchView("nutrition");
+  } else switchView("sessions");
   renderUserbar();
   load({startup: true});
 }

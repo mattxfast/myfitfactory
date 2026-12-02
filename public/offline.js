@@ -252,6 +252,8 @@ const FFOffline = (() => {
       if (body.interface !== undefined) data.interface = body.interface;
       if (body.common_wod !== undefined) data.common_wod = body.common_wod ? 1 : 0;
       if (body.reminders) data.reminders = {...data.reminders, ...body.reminders};
+      if (body.nutrition_reminders)
+        data.nutrition_reminders = {...data.nutrition_reminders, ...body.nutrition_reminders};
     } else if (
       path === "/program-data" &&
       op.method === "PUT" &&
