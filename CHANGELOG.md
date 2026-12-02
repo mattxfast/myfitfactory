@@ -4,6 +4,7 @@ Principales livraisons de myFitFactory. Le détail des comportements est dans le
 
 ## 2026-12-02
 
+- Ouverture des Metcons des WOD personnels, des programmes et du WOD aléatoire du jour aux exercices de fitness et de CrossFit hors catalogue.
 - Ajout des repas au bilan mensuel, avec couverture de la saisie, moyennes et graphique hebdomadaire. Les mois avec des repas seuls sont accessibles (`68d145a`).
 - Harmonisation des boutons d’ajout et des bandeaux de Mon Fitness avec Repas (`331b7f3`).
 - Saisie de repas par description ou photo suivie d’une relecture des aliments avant calcul nutritionnel. Rappel repas indépendant des rappels WOD (`978ead9`, `fea3a5e`, `227bc1f`).

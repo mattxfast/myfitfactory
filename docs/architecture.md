@@ -10,6 +10,10 @@
 - Pour un programme personnel, une séance réalisée verrouille le modèle et le contenu du WOD de la semaine correspondante. Les autres semaines peuvent encore évoluer. Le verrou est vérifié lors de l’écriture manuelle ou de la régénération, y compris via API. Les règles des programmes de coach et des WOD de box sont propres à leurs flux.
 - L’intensité cardiovasculaire est saisie sur le réalisé. Les niveaux 3 et 4 comptent chacun pour une exposition par séance. La cible de programme utilise un seul champ dans l’interface et les clients existants conservent les deux champs de l’API. Le bilan alimentation agrège les repas existants par jour de saisie et garde les jours manquants distincts des apports à zéro. Le commentaire de coach reste fondé sur les données sportives.
 
+## Génération des WOD
+
+Les trois générateurs internes partagent la consigne du Metcon dans `src/ai.js`. Le catalogue fournit les noms des mouvements reconnus et leurs identifiants pour le suivi. Les exercices hors catalogue figurent dans le texte du WOD.
+
 ## Intégrations
 
 L’assistant externe génère le contenu dans sa conversation. L’API myFitFactory prépare puis valide et stocke le WOD dans la même programmation que l’IA intégrée. Les écritures externes s’appuient sur les permissions, la confirmation, l’idempotence et une précondition de version. Les règles et les contrats sont dans [external-wods.md](external-wods.md) et [l’OpenAPI](external-wods.openapi.json).

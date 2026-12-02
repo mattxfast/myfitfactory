@@ -26,16 +26,17 @@ const FAKE = {
 };
 let worker,
   openai,
-  calls = 0,
+  calls = [],
   admin,
   alice,
   bob,
   activityId;
 before(async () => {
   openai = createServer((req, res) => {
-    req.resume();
+    let raw = "";
+    req.on("data", chunk => (raw += chunk));
     req.on("end", () => {
-      calls++;
+      calls.push(JSON.parse(raw));
       res.setHeader("content-type", "application/json");
       res.end(
         JSON.stringify({
@@ -76,9 +77,11 @@ test("WOD commun : une seule génération par jour, réservée à l'administrate
   assert.equal(res.status, 200, JSON.stringify(res.data));
   assert.equal(res.data.wod.title, "Chipper du jour");
   assert.equal(res.data.wod.score_type, "time");
+  assert.match(calls[0].instructions, /Pour le metcon,.*y compris hors catalogue/);
+  assert.match(res.data.wod.content, /50 Thruster @ 43\/30 kg/);
   assert.match(res.data.wod.content, /↳ adapté : Goblet squat 16 kg/, "version adaptée");
   assert.equal((await admin.post("/admin/common-wod")).data.wod.id, res.data.wod.id);
-  assert.equal(calls, 1, "le WOD déjà prêt n'est pas regénéré");
+  assert.equal(calls.length, 1, "le WOD déjà prêt n'est pas regénéré");
   const d = (await alice.get("/common-wod")).data;
   wodId = d.wod.id;
   assert.equal((await admin.post(`/common-wod/${wodId}/join`)).status, 403, "inscription réservée aux abonnés");

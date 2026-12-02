@@ -4,7 +4,7 @@
 import {WOD_RESULT_TYPES} from "../public/js/session-result-data.js";
 import {MOVEMENT_CATEGORIES, movementCategory, prMeasuresTime} from "./movements.js";
 
-export const AI_PROMPT_VERSION = "wod-seance-v4";
+export const AI_PROMPT_VERSION = "wod-seance-v5";
 export const AI_DAILY_LIMIT = 100; // générations par utilisateur et par 24 h (maîtrise du coût)
 export const AI_DEFAULT_MODEL = "gpt-5-mini";
 export const AI_LEVELS = {
@@ -28,6 +28,8 @@ const BLOCK_ICONS = {echauffement: "🔥", technique: "🎯", force: "🏋️", 
 const WRITING_RULES = `- Rédaction : dans chaque bloc, "description" tient en une ou deux phrases courtes (intention, consignes d'exécution, repos). Ne répète ni le nom du bloc, ni le format, ni la durée, et ne liste pas les mouvements dans la description : ils vont dans "mouvements", un par ligne.
 - "format" est court : « AMRAP 12 min », « EMOM 10 min », « For Time », « 5 x 3 », « 21-15-9 »… ou null.
 - Pour chaque mouvement : "reps" (ex. « 5 », « 3 x 5 », « 200 m ») et "charge" (ex. « 75 % 1RM », « 43/30 kg ») courts ; "scaling" seulement si utile, en quelques mots.`;
+const METCON_MOVEMENT_RULE = `- Pour le metcon, puise dans l'ensemble des mouvements du fitness et du CrossFit, y compris hors catalogue. Choisis selon l'objectif du bloc, le niveau, le matériel et les contraintes. Si un mouvement retenu figure au catalogue, reprends son nom exact.`;
+const CATALOG_HEADING = "Catalogue des mouvements (référence de noms pour le metcon)";
 function catalogMovementLabel(movement) {
   const category = MOVEMENT_CATEGORIES[movementCategory(movement)];
   return category ? movement.name + " (" + category + ")" : movement.name;
@@ -88,7 +90,8 @@ Règles :
 - Respecte la durée totale (tolérance ±5 min) en incluant les transitions.
 - Les blocs technique et force comportent de 1 à 5 mouvements. Si des mouvements sont imposés, utilise exactement ceux-là ; sinon choisis-en 1 à 3 selon la durée disponible.
 - Choisis toi-même le format du metcon (AMRAP, EMOM, For Time, intervalles, chipper…) en variant par rapport à la programmation récente.
-- Utilise de préférence les noms de mouvements du catalogue fourni, à l'identique.
+${METCON_MOVEMENT_RULE}
+- Pour les autres blocs, utilise de préférence les noms de mouvements du catalogue fourni, à l'identique.
 - Intègre dans la séance tous les « mouvements à travailler dans ce WOD », sous leur nom exact, dans le ou les blocs qui leur conviennent (sauf contrainte de l'athlète : alternative proposée).
 - Adapte mouvements et charges au niveau, aux records et au matériel disponible. Exprime les charges en kg (ou en % du 1RM quand un record est connu), les distances en mètres.
 - Respecte les contraintes de l'athlète ; propose une alternative pour tout mouvement qui ne convient pas.
@@ -148,7 +151,7 @@ export function buildPrompt(c) {
     ...aiBlockLines(o, c.catalog),
     "Consigne particulière : " + (o.instructions || "aucune"),
     "",
-    "## Catalogue des mouvements",
+    "## " + CATALOG_HEADING,
     c.catalog.map(catalogMovementLabel).join(", ") || "vide",
   ];
   return lines.join("\n");
@@ -311,7 +314,7 @@ export async function callOpenAI(env, prompt, userId) {
 }
 
 // ----- WOD du jour (page Séances) : un entraînement hors programme, généré pour aujourd'hui ou demain -----
-export const DAILY_PROMPT_VERSION = "wod-du-jour-v5";
+export const DAILY_PROMPT_VERSION = "wod-du-jour-v6";
 export const DAILY_WOD_LIMIT = 10; // WOD du jour par utilisateur et par 24 h (en plus de la limite générale)
 export const DAILY_PLACES = {
   box: "En box (matériel CrossFit complet)",
@@ -350,8 +353,10 @@ Règles :
 - Si des blocs sont indiqués, génère exactement un bloc par type activé, dans l'ordre indiqué. Utilise les mouvements imposés pour la force et la technique s'ils sont compatibles avec le matériel et les contraintes.
 - Si aucun choix de blocs n'est indiqué, commence par un échauffement court, programme un metcon et ajoute de la force, de la technique ou un finisher si la durée le permet.
 - Choisis le format du metcon (AMRAP, EMOM, For Time, Tabata, intervalles…) en variant par rapport aux séances récentes.
+${METCON_MOVEMENT_RULE}
 - Si la forme du jour est indiquée, adapte le volume et l'intensité : séance plus légère et plus technique si l'athlète est fatigué.
-- Respecte le matériel du profil et toute précision sur le lieu ou le matériel dans la demande. Utilise de préférence les noms de mouvements du catalogue fourni, à l'identique.
+- Respecte le matériel du profil et toute précision sur le lieu ou le matériel dans la demande.
+- Pour les autres blocs, utilise de préférence les noms de mouvements du catalogue fourni, à l'identique.
 - Adapte mouvements et charges au niveau et aux records. Exprime les charges en kg (ou en % du 1RM quand un record est connu), les distances en mètres.
 - Choisis directement des mouvements et des charges qui respectent les contraintes de l'athlète.
 - Assure la variété avec les séances récentes : évite de solliciter lourdement le même groupe musculaire que la veille.
@@ -394,7 +399,7 @@ export function buildDailyPrompt(c) {
     ...(o.blocks ? aiBlockLines(o, c.catalog) : []),
     "Consigne particulière : " + (o.instructions || "aucune"),
     "",
-    "## Catalogue des mouvements",
+    "## " + CATALOG_HEADING,
     c.catalog.map(catalogMovementLabel).join(", ") || "vide",
   ].join("\n");
 }
@@ -590,7 +595,7 @@ export function wodToText(wod, max = 2000, withTitle = true) {
 // ----- WOD commun du jour : un seul WOD par jour pour toute l'application, généré par la tâche planifiée -----
 // Aucune donnée personnelle dans la demande : un athlète « type » en box, avec une version adaptée (débutant ou peu de
 // matériel) dans le champ "scaling" de chaque mouvement, et le type de score du metcon pour le classement.
-export const COMMON_PROMPT_VERSION = "wod-commun-v1";
+export const COMMON_PROMPT_VERSION = "wod-commun-v2";
 export const COMMON_SCORE_TYPES = ["time", "reps", "load", "none"];
 const COMMON_SYSTEM = `Tu es un coach CrossFit. Tu écris le WOD commun du jour : le même entraînement pour tous les inscrits d'une application, qui pourront comparer leur score.
 
@@ -599,7 +604,9 @@ Règles :
 - Version de référence pour un athlète intermédiaire en box (barre, kettlebells, rameur, barre de traction, box…). Pour chaque mouvement, "scaling" donne la version adaptée aux débutants ou à peu de matériel (mouvement de remplacement et charge allégée), en quelques mots.
 - "score_type" : "time" pour un For Time, "reps" pour un AMRAP (tours et répétitions comptés en répétitions), "load" pour une charge maximale, "none" s'il n'y a pas de score.
 - Varie les formats et les mouvements par rapport aux WOD communs récents.
-- Utilise de préférence les noms de mouvements du catalogue fourni, à l'identique. Charges en kg (homme/femme, ex. « 43/30 kg »), distances en mètres.
+${METCON_MOVEMENT_RULE}
+- Pour les autres blocs, utilise de préférence les noms de mouvements du catalogue fourni, à l'identique.
+- Charges en kg (homme/femme, ex. « 43/30 kg »), distances en mètres.
 - Laisse "description" court (une phrase) ; mets "notes_coach" à null.
 - Rédige en français.
 
@@ -612,7 +619,7 @@ export const COMMON_WOD_SCHEMA = {
 export function buildCommonPrompt({dateLabel, catalog, recent}) {
   return [
     "Date : " + dateLabel,
-    "Mouvements du catalogue : " + catalog.map(m => m.name).join(", "),
+    CATALOG_HEADING + " : " + catalog.map(m => m.name).join(", "),
     recent.length ? "WOD communs récents : " + recent.map(x => x.date + " — " + x.title).join(" ; ") : "",
   ]
     .filter(Boolean)

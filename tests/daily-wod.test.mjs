@@ -18,7 +18,7 @@ const FAKE_WOD = {
       description: "Le plus de tours possible",
       mouvements: [
         {nom: "back squat", reps: "10", charge: "40 kg", scaling: null},
-        {nom: "Burpee inconnu", reps: "10", charge: null, scaling: null},
+        {nom: "Burpee avec saut latéral", reps: "10", charge: null, scaling: null},
       ],
     },
   ],
@@ -131,6 +131,7 @@ test("WOD du jour : génération, chrono et mouvements reconnus", async () => {
   assert.match(wod.blocks[1].text, /^AMRAP 15 min\nLe plus de tours possible\n• 10 back squat @ 40 kg/);
   const call = requests.at(-1);
   assert.equal(call.text.format.name, "wod_du_jour");
+  assert.match(call.instructions, /Pour le metcon,.*y compris hors catalogue/);
   assert.match(call.input, /Lieu : À la maison/);
   assert.match(call.input, /Forme du jour : Fatigué/);
   assert.match(call.input, /Consigne particulière : Cardio/);
@@ -149,6 +150,7 @@ test("WOD du jour : brouillon IA pour pré-remplir la saisie, sans rien enregist
   assert.equal(res.data.draft.name, "Thrusters et burpees");
   assert.deepEqual(Object.keys(res.data.draft.blocks).sort(), ["metcon", "warmup"]);
   assert.match(res.data.draft.blocks.metcon, /^AMRAP 15 min\n/);
+  assert.match(res.data.draft.blocks.metcon, /10 Burpee avec saut latéral/);
   assert.match(res.data.draft.blocks.metcon, /🏁 Objectif : 6 tours$/);
   assert.deepEqual(res.data.draft.movement_ids, [squatId]);
   assert.equal((await weekData(alice)).dailyWods.length, before, "brouillon non enregistré");
@@ -162,6 +164,7 @@ test("WOD du jour : brouillon IA pour pré-remplir la saisie, sans rien enregist
     movement_ids: [...res.data.draft.movement_ids, "inconnu"],
   });
   assert.equal(saved.status, 200, JSON.stringify(saved.data));
+  assert.match(saved.data.wod.content, /10 Burpee avec saut latéral/);
   assert.deepEqual(saved.data.wod.movement_ids, [squatId]);
   assert.equal((await alice.del("/daily-wods/" + saved.data.wod.id)).status, 200);
 });

@@ -143,6 +143,7 @@ test("IA : génération d'un WOD pour une semaine", async () => {
   assert.equal(call.auth, "Bearer cle-de-test");
   assert.equal(call.body.text.format.type, "json_schema");
   assert.equal(call.body.text.format.strict, true);
+  assert.match(call.body.instructions, /Pour le metcon,.*y compris hors catalogue/);
   assert.match(call.body.input, /Niveau : Intermédiaire/);
   assert.match(call.body.input, /Contraintes : Pas de course/);
   assert.match(call.body.input, /Force : oui — mouvements imposés : Back squat/);
