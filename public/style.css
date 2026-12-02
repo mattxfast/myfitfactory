@@ -5606,9 +5606,6 @@ button:active:not(:disabled) {
   background: var(--section-bg);
   padding: 16px;
 }
-#mealform .sectionhead {
-  margin-bottom: 0;
-}
 .meal-methods {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
