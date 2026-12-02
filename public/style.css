@@ -5619,7 +5619,10 @@ button:active:not(:disabled) {
   min-height: 44px;
   padding-inline: 5px;
 }
-.meal-analyze,
+.meal-analyze {
+  display: block;
+  margin: 10px auto 0;
+}
 .meal-add-item {
   margin-top: 10px;
 }
