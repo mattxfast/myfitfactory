@@ -9,7 +9,7 @@ dire « fais l'idée 7 ».
 - Nouvelle idée : l'ajouter dans la bonne rubrique avec le **numéro suivant le plus grand existant**.
 - *En italique* : la décision de Matt quand il y en a une.
 
-Prochain numéro libre : **105**
+Prochain numéro libre : **106**
 
 ## Fiabilité et exploitation
 
@@ -44,6 +44,7 @@ Prochain numéro libre : **105**
 - [ ] **15.** Coach virtuel : case à cocher à la création d'un programme, avec le nombre de WOD par semaine. La première semaine est générée tout de suite, puis chaque semaine suivante automatiquement à l'ouverture de l'app (dès le dimanche), en s'appuyant sur les séances réellement faites et les PR ; bouton pour tout générer d'un coup si on préfère. Semaine équilibrée (force, gym, haltéro, engine), avec l'idée 16. *Remplace le mode « Mon coach » ; Matt : option retenue le 22/11/2026.*
 - [x] **16.** WOD personnel généré par IA : privilégier les mouvements peu cochés dans les séances des 14 derniers jours, selon le matériel, le niveau et les contraintes. — fait le 30/11/2026 (`7e1147a`)
 - [ ] **104.** Limiter les répétitions de Metcons générés. Transmettre les mouvements des derniers WOD communs et des derniers brouillons personnels de l’utilisateur, puis comparer les combinaisons proposées avec le modèle réel. Le contexte actuel reprend les titres des WOD enregistrés et les séances réalisées pour le WOD personnel.
+- [ ] **105.** Créer un WOD à partir d’une photo du tableau. Prendre une photo ou en choisir une, puis utiliser l’IA pour transcrire le contenu et préremplir les blocs du formulaire WOD. L’utilisateur peut relire et corriger le résultat avant de l’enregistrer dans l’application.
 - [ ] **18.** Affichage dynamique sur un écran dans la box (WOD du jour, scores, anniversaires, mot du jour, événements) : voir le détail plus bas.
 - [x] **31.** Score de fitness de l'athlète (0–100) : régularité, force (PR rapportés au poids de corps), gym, engine, polyvalence, progression ; radar par pilier et score global, calculé à partir des données déjà saisies (profil à compléter : poids, sexe, année de naissance, facultatifs). — fait le 20/11/2026 (page PR)
 - [x] **32.** PR Engine en « temps sur une distance » ou « distance dans un temps » (allure au km / au 500 m, historique, courbe) et pilier Engine du score de forme. — fait le 20/11/2026
