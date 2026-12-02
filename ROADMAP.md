@@ -9,13 +9,13 @@ dire « fais l'idée 7 ».
 - Nouvelle idée : l'ajouter dans la bonne rubrique avec le **numéro suivant le plus grand existant**.
 - *En italique* : la décision de Matt quand il y en a une.
 
-Prochain numéro libre : **101**
+Prochain numéro libre : **103**
 
 ## Fiabilité et exploitation
 
 - [ ] **1.** Sauvegardes automatiques de la base D1 (copie hebdomadaire dans R2, en plus du Time Travel de 30 jours). *Reporté à plus tard.*
 - [x] **2.** Supprimer l'ancien Worker `fitfactory` (page « déménagé ») et l'ancienne base D1 `fitfactory`. *Après validation de Matt.* — fait le 19/11/2026
-- [ ] **3.** Envoi des e-mails « mot de passe oublié » : compte Resend, secret `RESEND_API_KEY`, variable `MAIL_FROM` (voir README, Configuration). *Matt : mis de côté pour le moment (dépend de l'idée 6, nom de domaine).*
+- [ ] **3.** Finaliser l’envoi des e-mails de réinitialisation en production. Le Worker prend en charge Resend. Choisir le fournisseur et un expéditeur vérifié. Brevo reste une option étudiée. Retirer le lien de secours des logs du Worker en production. *Reporté en attendant la configuration de l’envoi (voir aussi le point 6).*
 
 ## Déploiement
 
@@ -27,13 +27,13 @@ Prochain numéro libre : **101**
 
 - [x] **7.** Finir le nettoyage du CSS : supprimer les `!important` restants de `style.css` (52 au 19/11/2026, 374 au départ). — fait le 19/11/2026 : 50 retirés sans aucun changement de rendu (styles calculés comparés sur 116 états × 4 thèmes, mobile et grand écran) ; restent les 2 du réglage « réduire les animations », où ils sont l'usage normal
 - [x] **8.** Tests : éviter les collisions de ports entre fichiers de test (port choisi au hasard dans 8790–8889) et les serveurs `wrangler dev` restés ouverts, qui font échouer des tests sans raison. — fait le 19/11/2026 (`ff06c92`, `03c6a78`)
-- [x] **91.** Optimiser l’ouverture de l’app. Mesurer sur mobile le délai avant de pouvoir ouvrir un WOD, au démarrage et au retour dans l’app. Afficher la semaine de Séances en priorité, réutiliser les données en cache et charger les autres données selon les besoins de l’écran. — fait le 01/12/2026, scénario vérifié sous Chromium avec un écran iPhone 13 simulé.
+- [x] **91.** Optimiser l’ouverture de l’app. Mesurer sur mobile le délai avant de pouvoir ouvrir un WOD, au démarrage et au retour dans l’app. Afficher la semaine de Séances en priorité, réutiliser les données en cache et charger les autres données selon les besoins de l’écran. — fait le 01/12/2026, scénario vérifié sous Chromium avec un écran iPhone 13 simulé (`daeaadf`).
 
 ## Fonctionnalités
 
-- [x] **99.** Intégrer les repas au bilan mensuel : suivi des saisies, apports moyens et répartition hebdomadaire. — fait le 02/12/2026.
-- [ ] **100.** Rapprocher alimentation et entraînement dans le bilan. Comparer les jours avec et sans séance enregistrée, puis explorer le lien entre les apports et les résultats de séances comparables.
-
+- [x] **99.** Intégrer les repas au bilan mensuel : suivi des saisies, apports moyens et répartition hebdomadaire. — fait le 02/12/2026 (`68d145a`).
+- [ ] **100.** Rapprocher alimentation et entraînement dans le bilan. Comparer les jours avec et sans séance enregistrée, en affichant la couverture de saisie par groupe. Pour les performances, comparer des répétitions du même WOD et de la même catégorie, avec le nombre d’observations et la période d’apports retenue.
+- [ ] **101.** Revoir le pilier Conditionnement du score de forme. Étudier une mesure basée sur les performances propres de l’athlète et traiter les données manquantes avant de changer la note. Évaluer les données du CrossFit Open comme références possibles. *Règle de calcul à décider.*
 - [x] **95.** Préremplir les aliments d’un repas à partir d’une description libre analysée par l’IA. — fait le 02/12/2026 (`978ead9`)
 - [x] **96.** Ajouter un rappel repas configurable, indépendant du rappel WOD, à 21 h par défaut si aucun repas n’a été enregistré aujourd’hui. — fait le 02/12/2026 (`fea3a5e`)
 - [x] **97.** Harmoniser la fenêtre de saisie d’un repas avec les formulaires en blocs et regrouper les trois modes d’ajout. — fait le 02/12/2026 (`7b1373e`)
@@ -89,7 +89,7 @@ Prochain numéro libre : **101**
 - [x] **80.** Simplifier le formulaire des programmes avec une cible cardio unique et un seul intitulé pour les consignes. — fait le 27/11/2026
 - [x] **81.** Afficher la cible cardio de la semaine à côté du nombre d’expositions réalisées dans « Détail ». — fait le 27/11/2026
 - [x] **82.** Afficher le nombre de séances par mouvement sans suffixe « × » dans « Détail ». — fait le 27/11/2026
-- [x] **92.** Suggérer un record après la séance. Comparer les séries de charge saisies dans les résultats détaillés aux PR du même mouvement et du même nombre de répétitions. Si une série améliore le record, proposer « Ajouter ce record » avec les valeurs préremplies, puis l’enregistrer après confirmation de l’athlète. — fait le 01/12/2026.
+- [x] **92.** Suggérer un record après la séance. Comparer les séries de charge saisies dans les résultats détaillés aux PR du même mouvement et du même nombre de répétitions. Si une série améliore le record, proposer « Ajouter ce record » avec les valeurs préremplies, puis l’enregistrer après confirmation de l’athlète. — fait le 01/12/2026 (`daeaadf`).
 
 ## Look and feel
 
@@ -105,7 +105,11 @@ Prochain numéro libre : **101**
 - [x] **51.** WOD générés par l'IA enregistrés par bloc (échauffement, travail technique, force, metcon, finisher) et affichés par rubrique dans la fenêtre de détail, comme le planning des gestionnaires. — fait le 22/11/2026
 - [x] **52.** Bouton unique « Nouveau WOD » sur la page Séances : « Créer mon WOD » (formulaire en blocs, écrit à la main ou pré-rempli par l'IA) ou WOD de référence ; WOD modifiable tant qu'aucune séance n'y est rattachée, avec son type de score. — fait le 22/11/2026
 - [x] **53.** Fiabiliser le démarrage du Worker de test : de temps en temps (en local comme dans la GitHub Action), un fichier de tests échoue dès sa préparation (« fetch failed », réponse vide) et passe à la relance. Attendre que le Worker réponde vraiment avant de lancer les tests, et relancer son démarrage en cas d'échec. — fait le 22/11/2026 (tests/helpers.mjs : attente d'une réponse JSON de /api/me, 3 essais sur de nouveaux ports)
-- [x] **94.** Afficher les affiliations et les demandes en attente dans « Mon compte → Mes box ». Ouvrir la recherche de box et le choix du rôle dans la fenêtre « Ajouter une box ». — fait le 01/12/2026.
+- [x] **94.** Afficher les affiliations et les demandes en attente dans « Mon compte → Mes box ». Ouvrir la recherche de box et le choix du rôle dans la fenêtre « Ajouter une box ». — fait le 01/12/2026 (`e5040ae`).
+
+## Intégrations
+
+- [ ] **102.** Reprendre la recette de myFitFactoryIA Business sur le [dépôt MCP](https://github.com/mattxfast/myfitfactoryia-business). Au 02/12/2026, `main` est à `0d53b83` et le correctif Zod/recette est sur `audit/novembre-2026-correctifs` à `868abb5`. Examiner ce correctif avant intégration. Valider OAuth et la coupure du relais sur données fictives. Le raccordement aux données réelles reste un lot distinct.
 
 ## Écartées
 
@@ -120,7 +124,7 @@ Prochain numéro libre : **101**
 
 ## Fait
 
-- [x] **93.** Actualiser les données en tirant vers le bas en haut de la page, sans quitter l’onglet ou la période en cours. — fait le 01/12/2026.
+- [x] **93.** Actualiser les données en tirant vers le bas en haut de la page, sans quitter l’onglet ou la période en cours. — fait le 01/12/2026 (`75824ec`).
 - [x] **90.** Résultats détaillés facultatifs des séances, Focus issus du réalisé et contexte enrichi pour le coach. Publié le 30/11/2026 (`1875730`). Les blocs sont identifiés par leur type et les totaux se consultent dans l’historique.
 - [x] **25.** Logs du Worker, limitation des tentatives de connexion, bibliothèque Excel et polices hébergées dans l'app.
 - [x] **26.** Rappels par notification, mode hors ligne avec resynchronisation, chronomètre de WOD.

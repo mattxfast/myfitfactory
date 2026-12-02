@@ -4,7 +4,7 @@ myFitFactory (anciennement FitFactory, et avant CFPlanner) est une application w
 
 ## Fonctionnalités
 
-Idées et évolutions envisagées : liste numérotée dans [`ROADMAP.md`](ROADMAP.md).
+[Repères d’architecture](docs/architecture.md) · [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md)
 
 ### Navigation
 - À l'ouverture et après chaque connexion, tout le monde (utilisateur, gestionnaire ou administrateur) arrive sur la page **Séances**.
@@ -15,7 +15,7 @@ Idées et évolutions envisagées : liste numérotée dans [`ROADMAP.md`](ROADMA
 
 ### Séances
 - **Résultats détaillés.** En interface avancée, la rubrique facultative « Détail de la séance » se déplie entre « Partenaires » et « Focus mouvement », et les résultats détaillés sont consultables depuis l’historique. Une modification depuis l’interface simplifiée conserve les résultats détaillés déjà saisis. Les blocs sont identifiés par leur type. Les mouvements se choisissent dans une liste du catalogue. Tout bloc présent est enregistré comme réalisé. Utilise le bouton de suppression pour retirer un bloc que tu n’as pas fait. Les séries se saisissent dans les blocs concernés. Le Metcon propose un seul score, en temps ou en répétitions. Les notes se saisissent dans « Réalisé / notes ». Le détail propose les mouvements et les prescriptions simples reconnus dans les blocs prévus, ainsi que le score du Metcon. Le détail reprend les cinq types de blocs du WOD. Dans un WOD saisi en texte libre, plusieurs mouvements du catalogue cités dans le même bloc peuvent être repris. Les variantes écrites en toutes lettres, comme « Squat Clean » pour « Clean / squat », reprennent aussi les séries explicites. Lorsqu’un nom identifie plusieurs variantes du catalogue, le formulaire reprend le mouvement et les séries prévues et demande de préciser la variante avant l’enregistrement. Plusieurs blocs Travail technique prévus dans le WOD alimentent le même bloc du détail quand leur format est identique. Les blocs supplémentaires s’ajoutent manuellement. Les blocs présents présélectionnent les mouvements éligibles au Focus. Les cases modifiées à la main restent prioritaires. Le détail de la séance présente les mesures saisies et les volumes calculables. Le 1RM utilise un record enregistré à une répétition à la date de la séance. La fonctionnalité n’écrit aucun record.
-- **Déploiement des résultats détaillés.** Après validation, déployer le Worker de l’application selon la procédure habituelle et vérifier l’application de `v59-detailed-session-results`. Cette migration ajoute une colonne nullable à `training_sessions`. Déployer ensuite le module MCP Business construit avec `npm run build`, avec ses bindings existants. La lecture du coach utilise `coaching:read` et les outils en place. Un retour à la version précédente de l’application et du module MCP conserve les résultats dans D1. [Contrat API](docs/api-integrations.md#résultats-détaillés-dune-séance)
+- **Stockage des résultats détaillés.** La migration applicative `v59-detailed-session-results` ajoute une colonne nullable à `training_sessions`. Le contrat de lecture du contexte sportif utilise `coaching:read`. Voir le [contrat des résultats détaillés](docs/api-integrations.md#résultats-détaillés-dune-séance) et les [repères sur le dépôt MCP](docs/architecture.md#intégrations).
 - Menu du bas : une icône et un libellé court par onglet (Séances, Programmes, Mon fitness, Alimentation, Chrono ; Utilisateurs, Box, Paramètres pour l'administration ; WOD, Membres, Infos pour le gestionnaire).
 - Le réglage **Mon compte → Apparence** propose deux interfaces (`GET` et `PUT /api/preferences`, champ `interface` avec les valeurs `advanced` ou `simple`, colonne `users.interface_mode`, migration V30). Les nouveaux comptes démarrent en interface simplifiée. Créer ou suivre un programme active l’interface avancée. Un programme personnel ou suivi, en cours ou planifié, verrouille le réglage sur l’interface avancée. `PUT /api/preferences` refuse alors le passage à l’interface simplifiée (409).
 - La vue hebdomadaire permet de changer de semaine (‹ › ou choix de la date). « Semaine du » ramène à la semaine en cours. En interface simplifiée, la rubrique « WOD à faire » affiche les WOD personnels de la semaine au-dessus de l’historique jusqu’à l’enregistrement de leur séance. L’Historique des séances s’affiche chaque semaine. La carte « À toi de jouer ! » apparaît sous l’historique si la semaine n’a ni WOD personnel ni séance. « Détail » apparaît sous l’historique dès la première séance. Les WOD personnels et de box restent accessibles dans le formulaire de séance. En interface avancée, « Mes WOD », « WOD de la box », « Historique des séances » puis « Détail » s’affichent même vides.
@@ -314,15 +314,20 @@ Pour un autre environnement, configurez `ADMIN_EMAIL` avec l'adresse du compte a
 
 ## Développement et déploiement
 
-Prérequis : Node.js et Wrangler (via `npx`).
+Utilisez Node.js 22 pour reproduire le workflow GitHub et Wrangler 4 via `npx`. Le frontend est servi directement depuis `public/`. Initialisez la base locale, puis démarrez le Worker.
 
-Appliquer les migrations Wrangler sur la base distante :
+```bash
+npx -y wrangler@4 d1 migrations apply myfitfactory --local
+npx -y wrangler@4 dev --local
+```
+
+La commande distante sert à initialiser une D1 neuve lors d’un déploiement autorisé.
 
 ```bash
 npx wrangler d1 migrations apply myfitfactory --remote
 ```
 
-Lancer les tests d'intégration (Node.js 20+ ; démarrent le Worker en local sur une base D1 vide et temporaire, environ 1 minute ; chaque Worker de test n'est utilisé qu'une fois qu'il répond vraiment — JSON valide de `/api/me`, migrations appliquées —, et il est relancé sur de nouveaux ports, jusqu'à 3 fois, s'il ne répond pas en 2 minutes ou si wrangler s'arrête) :
+Les tests d’intégration démarrent le Worker sur des bases D1 locales temporaires et utilisent des services simulés. Ils prennent quelques minutes suivant l’environnement. Les commandes de formatage et de syntaxe figurent dans [AGENTS.md](AGENTS.md#méthode-de-travail-obligatoire).
 
 ```bash
 node --test tests/*.test.mjs
@@ -330,7 +335,7 @@ node --test tests/*.test.mjs
 
 Ils couvrent la connexion et le cookie de session, la limitation des tentatives, l'isolation des données entre utilisateurs, la création sans doublon des séances et PR rejouées (mode hors ligne), l'administration et les réglages des rappels (`tests/api.test.mjs`), ainsi que les administrateurs multiples, les box, gestionnaires, adhésions, WOD de box, scores, classements, programmes publics suivis et préférences du compte (`tests/boxes.test.mjs`), ainsi que la génération de WOD par IA avec un faux service OpenAI local (`tests/ai.test.mjs`) les WOD de référence (`tests/benchmarks.test.mjs`) et la progression et le bilan mensuel (`tests/progress.test.mjs`).
 
-Déployer le Worker et les assets :
+La branche `main` est reliée à Cloudflare Workers Builds. GitHub Actions et le déploiement s’exécutent indépendamment. Exécuter les vérifications avant de pousser et contrôler les deux statuts après publication. Le déploiement manuel utilise Wrangler.
 
 ```bash
 npx wrangler deploy
