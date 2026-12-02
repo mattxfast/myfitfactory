@@ -5602,27 +5602,36 @@ button:active:not(:disabled) {
     top: 100%;
   }
 }
-.meal-items {
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  padding: 8px 10px 10px;
-  margin: 0 0 12px;
+#mealdialog {
+  background: var(--section-bg);
+  padding: 16px;
+}
+#mealform .sectionhead {
+  margin-bottom: 0;
+}
+.meal-methods {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 10px;
+}
+.meal-methods .smallbtn {
+  min-height: 44px;
+  padding-inline: 5px;
+}
+.meal-analyze,
+.meal-add-item {
+  margin-top: 10px;
 }
 .meal-item-row {
   display: grid;
-  grid-template-columns: 1fr 9em auto;
+  grid-template-columns: minmax(0, 1fr) 9em auto;
   gap: 6px;
   align-items: center;
   margin-bottom: 6px;
 }
-.meal-item-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.meal-item-actions .btn-icon {
-  vertical-align: -3px;
-  margin-right: 4px;
+.meal-item-row input {
+  min-width: 0;
 }
 .meal-scanned-row {
   display: flex;
@@ -5756,7 +5765,7 @@ button:active:not(:disabled) {
     grid-template-columns: repeat(2, 1fr);
   }
   .meal-item-row {
-    grid-template-columns: 1fr 6.5em auto;
+    grid-template-columns: minmax(0, 1fr) 6.5em auto;
   }
   .nutrition-day-row {
     grid-template-columns: 70px 1fr;

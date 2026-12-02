@@ -1093,65 +1093,74 @@
         </form>
       </dialog>
 
-      <dialog id="mealdialog" class="modal">
+      <dialog id="mealdialog" class="modal" aria-labelledby="mealdialogtitle">
         <form id="mealform" method="dialog">
-          <div class="sectionhead">
-            <h2 id="mealdialogtitle">Nouveau repas</h2>
-            <button type="button" class="iconbtn" id="closemeal">×</button>
-          </div>
-          <div class="meal-when">
-            <label>Date<input name="meal_date" type="date" required /></label>
-            <label>Heure<input name="meal_time" type="time" required /></label>
-          </div>
-          <label>Nom du repas<input name="title" maxlength="100" placeholder="Proposé par l’IA" /></label>
-          <label
-            >Décris ton repas (facultatif)<textarea
-              name="description"
-              maxlength="1000"
-              rows="2"
-              placeholder="Ex. : J’ai mangé deux œufs, une tranche de pain et un yaourt."
-            ></textarea>
-          </label>
-          <label class="meal-photo-pick"
-            >Photo du repas (facultatif)<input name="photo" type="file" accept="image/*"
-          /></label>
-          <div id="mealphoto" class="meal-photo" hidden>
-            <img alt="Photo du repas" /><button
-              type="button"
-              class="smallbtn delete"
-              id="mealphotoremove"
-              aria-label="Retirer la photo"
-              title="Retirer la photo"
-            >
-              ×
-            </button>
-          </div>
-          <fieldset class="meal-items">
-            <legend>Aliments et quantités</legend>
-            <div id="mealscanned" class="meal-scanned"></div>
-            <div id="mealitems"></div>
-            <div class="meal-item-actions">
-              <button type="button" class="smallbtn" id="addmealitem">＋ Ajouter un aliment</button
-              ><button type="button" class="smallbtn" id="scanmealitem">
-                <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M4 8V5h3M17 5h3v3M20 16v3h-3M7 19H4v-3M8 8v8M11 8v8M14 8v8M17 8v8" />
-                </svg>
-                Scanner un produit
+          <section class="form-block">
+            <div class="sectionhead">
+              <h2 id="mealdialogtitle">Nouveau repas</h2>
+              <button type="button" class="iconbtn" id="closemeal" aria-label="Fermer">×</button>
+            </div>
+            <div class="two">
+              <label>Date<input name="meal_date" type="date" required /></label>
+              <label>Heure<input name="meal_time" type="time" required /></label>
+            </div>
+            <label>Nom du repas<input name="title" maxlength="100" placeholder="Proposé par l’IA" /></label>
+          </section>
+          <section class="form-block" aria-labelledby="mealmethodtitle">
+            <h3 id="mealmethodtitle">Ajouter au repas</h3>
+            <div class="meal-methods">
+              <button type="button" class="smallbtn" id="pickmealphoto">Photo du repas</button>
+              <button type="button" class="smallbtn" id="scanmealitem">Scanner un produit</button>
+              <button
+                type="button"
+                class="smallbtn"
+                id="showmealmanual"
+                aria-expanded="false"
+                aria-controls="mealmanual"
+              >
+                Saisie manuelle
               </button>
             </div>
-          </fieldset>
-          <label
-            >Précision (facultatif)<input
-              name="note"
-              maxlength="300"
-              placeholder="Ex. : cuit à l’huile d’olive, sauce à part"
-          /></label>
-          <p class="hint">La photo sert uniquement à l’analyse par l’IA : elle n’est pas conservée.</p>
-          <button type="button" class="primary" id="mealanalyze">Analyser avec l’IA</button>
-          <p class="ai-wait" id="mealprogress" role="status" hidden></p>
-          <div id="mealresult" class="meal-result" hidden></div>
-          <button class="primary" id="mealsave" hidden>Enregistrer le repas</button>
-          <div class="error" id="mealerror"></div>
+            <input name="photo" type="file" accept="image/*" hidden />
+            <div id="mealphoto" class="meal-photo" hidden>
+              <img alt="Photo du repas" /><button
+                type="button"
+                class="smallbtn delete"
+                id="mealphotoremove"
+                aria-label="Retirer la photo"
+                title="Retirer la photo"
+              >
+                ×
+              </button>
+            </div>
+            <p class="hint" id="mealphotohint" hidden>La photo est utilisée le temps de l’analyse par l’IA.</p>
+            <label id="mealmanual" hidden
+              >Décris ton repas<textarea
+                name="description"
+                maxlength="1000"
+                rows="2"
+                placeholder="Ex. : J’ai mangé deux œufs, une tranche de pain et un yaourt."
+              ></textarea>
+            </label>
+            <button type="button" class="smallbtn meal-analyze" id="mealanalyze" hidden>Analyser avec l’IA</button>
+            <p class="ai-wait" id="mealprogress" role="status" hidden></p>
+          </section>
+          <section class="form-block" aria-labelledby="mealitemstitle">
+            <h3 id="mealitemstitle">Aliments et quantités</h3>
+            <p class="hint" id="mealempty">Aucun aliment ajouté.</p>
+            <div id="mealscanned"></div>
+            <div id="mealitems"></div>
+            <button type="button" class="smallbtn meal-add-item" id="addmealitem">＋ Ajouter un aliment</button>
+            <label
+              >Précision (facultatif)<input
+                name="note"
+                maxlength="300"
+                placeholder="Ex. : cuit à l’huile d’olive, sauce à part"
+            /></label>
+            <div id="mealresult" class="meal-result" hidden></div>
+          </section>
+          <div class="error" id="mealerror" role="status"></div>
+          <button type="submit" class="primary" id="mealsave" disabled>Enregistrer le repas</button>
         </form>
       </dialog>
 

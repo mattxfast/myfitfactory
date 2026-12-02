@@ -142,7 +142,7 @@ function mealItemRow(item = {}) {
   return `<div class="meal-item-row"><input name="item_name" maxlength="100" placeholder="Aliment" aria-label="Aliment" value="${esc(item.name || "")}"><input name="item_quantity" maxlength="40" placeholder="Quantité (ex. 150 g)" aria-label="Quantité" value="${esc(item.quantity || "")}"><button type="button" class="smallbtn delete" data-remove-item aria-label="Retirer cet aliment" title="Retirer">×</button></div>`;
 }
 function renderMealItems(items) {
-  $("#mealitems").innerHTML = (items.length ? items : [{}]).map(mealItemRow).join("");
+  $("#mealitems").innerHTML = items.map(mealItemRow).join("");
 }
 function mealItemsInput() {
   return [...$("#mealitems").querySelectorAll(".meal-item-row")]
@@ -160,6 +160,7 @@ function renderMealScanned() {
 }
 function renderMealPhoto() {
   $("#mealphoto").hidden = !mealDraft.photo;
+  $("#mealphotohint").hidden = !mealDraft.photo;
   $("#mealphoto img").src = mealDraft.photo || "";
 }
 // Description, photo ou aliments saisis : à analyser par l’IA (les produits scannés n’en ont pas besoin).
@@ -174,7 +175,8 @@ function renderMealResult() {
     items = [...mealDraft.scanned, ...mealAiItems()],
     totals = sumNutrients(items);
   $("#mealresult").hidden = mealAnalyzing || (!items.length && !a);
-  $("#mealsave").hidden = mealAnalyzing || mealNeedsAnalysis() || !items.length;
+  $("#mealsave").disabled = mealAnalyzing || mealDraft.saving || mealNeedsAnalysis() || !items.length;
+  $("#mealempty").hidden = mealDraft.scanned.length > 0 || $("#mealitems").childElementCount > 0;
   $("#mealanalyze").hidden = !mealHasFreeInput() && !a;
   $("#mealanalyze").textContent = a ? "Relancer l’analyse" : "Analyser avec l’IA";
   if ($("#mealresult").hidden) return;
@@ -201,6 +203,8 @@ function openMeal(meal) {
     scanned = (meal?.items || []).filter(x => x.source === "off"),
     others = (meal?.items || []).filter(x => x.source !== "off");
   form.reset();
+  $("#mealmanual").hidden = true;
+  $("#showmealmanual").setAttribute("aria-expanded", "false");
   mealDraft = {
     id: meal?.id || null,
     photo: "",
@@ -210,6 +214,8 @@ function openMeal(meal) {
       : null,
     stale: false,
     revision: 0,
+    saving: false,
+    clientId: null,
   };
   $("#mealdialogtitle").textContent = meal ? "Modifier le repas" : "Nouveau repas";
   f.meal_date.max = today();
@@ -262,16 +268,24 @@ async function shrinkPhoto(file) {
     URL.revokeObjectURL(url);
   }
 }
+$("#pickmealphoto").onclick = () => $("#mealform").elements.photo.click();
+$("#showmealmanual").onclick = () => {
+  $("#mealmanual").hidden = false;
+  $("#showmealmanual").setAttribute("aria-expanded", "true");
+  $("#mealform").elements.description.focus();
+};
 $("#mealform").elements.photo.onchange = async e => {
-  const file = e.target.files[0];
+  const file = e.target.files[0],
+    draft = mealDraft;
   e.target.value = "";
   if (!file) return;
   $("#mealerror").textContent = "";
   try {
-    mealDraft.photo = await shrinkPhoto(file);
+    draft.photo = await shrinkPhoto(file);
   } catch (x) {
-    $("#mealerror").textContent = x.message;
+    if (draft === mealDraft) $("#mealerror").textContent = x.message;
   }
+  if (draft !== mealDraft) return;
   renderMealPhoto();
   mealInputChanged();
 };
@@ -283,13 +297,13 @@ $("#mealphotoremove").onclick = () => {
 $("#addmealitem").onclick = () => {
   $("#mealitems").insertAdjacentHTML("beforeend", mealItemRow());
   $("#mealitems").lastElementChild.children[0].focus();
+  renderMealResult();
 };
 $("#scanmealitem").onclick = () => openScan();
 $("#mealitems").onclick = e => {
   const button = e.target.closest("[data-remove-item]");
   if (!button) return;
   button.parentElement.remove();
-  if (!$("#mealitems").children.length) renderMealItems([]);
   mealInputChanged();
 };
 $("#mealscanned").onclick = e => {
@@ -320,7 +334,7 @@ $("#mealanalyze").onclick = async () => {
   }
   mealAnalyzing = true;
   $("#mealanalyze").disabled = true;
-  $("#mealsave").hidden = true;
+  $("#mealsave").disabled = true;
   // Le résultat précédent est masqué pendant l’analyse : le nouveau apparaît en fondu.
   $("#mealresult").hidden = true;
   $("#mealphoto").classList.add("scanning");
@@ -367,10 +381,11 @@ $("#mealanalyze").onclick = async () => {
 $("#mealform").onsubmit = async e => {
   e.preventDefault();
   const f = e.target.elements,
-    a = mealDraft.analysis,
+    draft = mealDraft,
+    a = draft.analysis,
     aiItems = mealAiItems(),
     items = [...mealDraft.scanned, ...aiItems];
-  if (mealAnalyzing || mealNeedsAnalysis()) return;
+  if (mealAnalyzing || draft.saving || mealNeedsAnalysis()) return;
   if (!items.length) {
     $("#mealerror").textContent = "Aucun aliment : scanne un produit ou complète la saisie et lance l’analyse.";
     return;
@@ -386,14 +401,22 @@ $("#mealform").onsubmit = async e => {
     // Totaux : recalculés par le serveur ; envoyés pour l’affichage immédiat hors ligne.
     ...sumNutrients(items),
   };
+  draft.saving = true;
+  $("#mealsave").disabled = true;
   try {
-    if (mealDraft.id) await api("/meals/" + mealDraft.id, {method: "PUT", body: JSON.stringify(body)});
-    else await api("/meals", {method: "POST", body: JSON.stringify({...body, client_id: crypto.randomUUID()})});
+    if (draft.id) await api("/meals/" + draft.id, {method: "PUT", body: JSON.stringify(body)});
+    else {
+      draft.clientId ||= crypto.randomUUID();
+      await api("/meals", {method: "POST", body: JSON.stringify({...body, client_id: draft.clientId})});
+    }
   } catch (x) {
-    $("#mealerror").textContent = x.message;
+    if (draft === mealDraft) $("#mealerror").textContent = x.message;
     return;
+  } finally {
+    draft.saving = false;
+    if (draft === mealDraft) renderMealResult();
   }
-  $("#mealdialog").close();
+  if (draft === mealDraft) $("#mealdialog").close();
   toast("Repas enregistré.");
   nutritionDay = body.meal_date;
   loadNutrition();
