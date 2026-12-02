@@ -33,7 +33,7 @@ Prochain numéro libre : **98**
 
 - [x] **95.** Préremplir les aliments d’un repas à partir d’une description libre analysée par l’IA. — fait le 02/12/2026 (`978ead9`)
 - [x] **96.** Ajouter un rappel repas configurable, indépendant du rappel WOD, à 21 h par défaut si aucun repas n’a été enregistré aujourd’hui. — fait le 02/12/2026 (`fea3a5e`)
-- [x] **97.** Harmoniser la fenêtre de saisie d’un repas avec les formulaires en blocs et regrouper les trois modes d’ajout. — fait le 02/12/2026
+- [x] **97.** Harmoniser la fenêtre de saisie d’un repas avec les formulaires en blocs et regrouper les trois modes d’ajout. — fait le 02/12/2026 (`7b1373e`)
 - [x] **9.** Graphiques de progression : séances par semaine, répartition par WOD et par mouvement, régularité. Page PR, rubrique Progression (depuis la semaine de la première séance enregistrée). — fait le 21/11/2026 (`8ec7539`)
 - [x] **10.** Score des WOD de la programmation (temps, tours, charge) avec historique personnel par WOD. — fait le 22/11/2026 (`920628b`)
 - [x] **14.** WOD du jour : WOD de référence tirés au hasard (Fran, Cindy, Murph…), sans IA, gratuits et hors ligne. Résultats suivis dans la page PR (rubrique Benchmarks). — fait le 21/11/2026 (`1127792`)
