@@ -36,13 +36,36 @@ before(async () => {
     let raw = "";
     req.on("data", c => (raw += c));
     req.on("end", () => {
-      requests.push(JSON.parse(raw));
+      const request = JSON.parse(raw);
+      requests.push(request);
+      const fields = request.text.format.schema.properties.aliments.items.required;
+      let result = FAKE_MEAL;
+      if (fields.includes("ligne")) {
+        const {aliments} = JSON.parse(request.input[0].content[0].text);
+        result = {
+          titre: FAKE_MEAL.titre,
+          confiance: "moyenne",
+          remarques: null,
+          aliments: aliments
+            .map(({ligne, nom}, i) => {
+              const {nom: ignoredName, quantite, ...values} = FAKE_MEAL.aliments[i];
+              return {...values, ligne: nom === "Indice répété" ? 1 : ligne};
+            })
+            .reverse(),
+        };
+      } else if (!fields.includes("grammes")) {
+        result = {
+          titre: FAKE_MEAL.titre,
+          remarques: null,
+          aliments: FAKE_MEAL.aliments.map(({nom, quantite}) => ({nom, quantite})),
+        };
+      }
       res.setHeader("content-type", "application/json");
       res.end(
         JSON.stringify({
           model: "faux-modele",
           status: "completed",
-          output: [{type: "message", content: [{type: "output_text", text: JSON.stringify(FAKE_MEAL)}]}],
+          output: [{type: "message", content: [{type: "output_text", text: JSON.stringify(result)}]}],
         })
       );
     });
@@ -132,6 +155,72 @@ test("Alimentation : une description seule préremplit les aliments", async () =
   assert.equal(content.length, 1, "aucune photo nécessaire");
   assert.ok(content[0].text.includes(description));
   assert.equal((await alice.get("/meal-analysis")).data.remaining, 48, "même quota que les photos");
+  assert.equal((await alice.get(`/meals?from=${today()}&to=${today()}`)).data.meals.length, 0);
+});
+
+test("Alimentation : la composition précède les indicateurs calculés sur la liste corrigée", async () => {
+  const count = requests.length;
+  for (const body of [
+    {stage: "composition", items: [{name: "Pomme"}]},
+    {stage: "nutrition", description: "Une pomme"},
+    {stage: "nutrition", items: [{name: "Pomme"}], photo: PHOTO},
+    {stage: ["nutrition"], items: [{name: "Pomme"}]},
+    {stage: "autre"},
+  ]) {
+    assert.equal((await alice.post("/meal-analysis", body)).status, 400);
+  }
+  assert.equal(requests.length, count);
+
+  const first = await alice.post("/meal-analysis", {stage: "composition", photo: PHOTO, description: "Poulet et riz"});
+  assert.equal(first.status, 200);
+  assert.deepEqual(first.data, {
+    composition: {
+      title: "Poulet riz",
+      items: [
+        {name: "Blanc de poulet", quantity: "150 g"},
+        {name: "Riz basmati cuit", quantity: "200 g"},
+      ],
+      remarks: "",
+    },
+  });
+  const firstCall = requests.at(-1);
+  assert.deepEqual(firstCall.text.format.schema.properties.aliments.items.required, ["nom", "quantite"]);
+  assert.equal(firstCall.input[0].content[1].image_url, PHOTO);
+
+  const items = [
+    {name: "Poulet grillé", quantity: "150 g"},
+    {name: "Riz complet", quantity: "200 g"},
+  ];
+  const second = await alice.post("/meal-analysis", {stage: "nutrition", items, note: "Sans sauce"});
+  assert.equal(second.status, 200);
+  const a = second.data.analysis;
+  assert.deepEqual(
+    a.items.map(({name, quantity}) => ({name, quantity})),
+    items
+  );
+  assert.deepEqual(
+    a.items.map(x => x.kcal),
+    [180, 260],
+    "les valeurs suivent leur ligne même si l’IA les réordonne"
+  );
+  assert.equal(a.totals.kcal, 440);
+  const content = requests.at(-1).input[0].content;
+  assert.equal(content.length, 1, "l’étape nutritionnelle reçoit du texte seul");
+  assert.deepEqual(JSON.parse(content[0].text), {
+    aliments: [
+      {ligne: 1, nom: "Poulet grillé", quantite: "150 g"},
+      {ligne: 2, nom: "Riz complet", quantite: "200 g"},
+    ],
+    precision: "Sans sauce",
+  });
+
+  items[1].name = "Indice répété";
+  assert.equal((await alice.post("/meal-analysis", {stage: "nutrition", items})).status, 502);
+  assert.equal(
+    (await alice.get("/meal-analysis")).data.remaining,
+    46,
+    "les deux étapes réussies comptent dans le quota"
+  );
   assert.equal((await alice.get(`/meals?from=${today()}&to=${today()}`)).data.meals.length, 0);
 });
 

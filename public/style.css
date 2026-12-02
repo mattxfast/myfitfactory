@@ -5754,9 +5754,6 @@ button:active:not(:disabled) {
   background: var(--content-bg);
   animation: ff-view-in 0.25s ease-out;
 }
-.meal-result.stale .meal-detail {
-  opacity: 0.45;
-}
 .meal-result-total {
   margin: 0;
 }

@@ -23,14 +23,7 @@ import {
   dailyOptionsInput,
   dailyWodToText,
 } from "./ai.js";
-import {
-  MEAL_DAILY_LIMIT,
-  MEAL_PROMPT_VERSION,
-  NUTRIENTS,
-  analyzeMeal,
-  mealAnalysisInput,
-  mealInput,
-} from "./nutrition.js";
+import {MEAL_DAILY_LIMIT, NUTRIENTS, analyzeMeal, mealAnalysisInput, mealInput} from "./nutrition.js";
 import {FOOD_CACHE_DAYS, fetchProduct, validBarcode} from "./foodfacts.js";
 import {athleteProfileInput, computeFitness} from "./fitness.js";
 import {BENCHMARKS, benchmarkById, benchmarkOut, benchmarkMovementIds, benchmarkScore} from "./benchmarks.js";
@@ -4919,13 +4912,20 @@ async function api(r, e, p, ctx = null, apiUser = null) {
       .bind(
         uid(),
         u.id,
-        JSON.stringify({description: a.description, items: a.items, known: a.known, note: a.note, photo: !!a.photo}),
+        JSON.stringify({
+          stage: a.stage,
+          description: a.description,
+          items: a.items,
+          known: a.known,
+          note: a.note,
+          photo: !!a.photo,
+        }),
         JSON.stringify(out.raw),
-        MEAL_PROMPT_VERSION,
+        out.promptVersion,
         out.model
       )
       .run();
-    return json({analysis: out.analysis});
+    return json(out.composition ? {composition: out.composition} : {analysis: out.analysis});
   }
   // Produit emballé par code-barres : fiche Open Food Facts, gardée 30 jours en base.
   if (r.method === "GET" && (m = p.match(/^\/api\/food-products\/([^/]+)$/))) {

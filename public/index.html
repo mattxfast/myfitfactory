@@ -1142,8 +1142,10 @@
                 placeholder="Ex. : J’ai mangé deux œufs, une tranche de pain et un yaourt."
               ></textarea>
             </label>
-            <button type="button" class="smallbtn meal-analyze" id="mealanalyze" hidden>Analyser avec l’IA</button>
-            <p class="ai-wait" id="mealprogress" role="status" hidden></p>
+            <button type="button" class="smallbtn meal-analyze" id="findmealfoods" disabled>
+              Trouver les aliments
+            </button>
+            <p class="ai-wait" id="mealcompositionprogress" role="status" hidden></p>
           </section>
           <section class="form-block" aria-labelledby="mealitemstitle">
             <h3 id="mealitemstitle">Aliments et quantités</h3>
@@ -1157,6 +1159,11 @@
                 maxlength="300"
                 placeholder="Ex. : cuit à l’huile d’olive, sauce à part"
             /></label>
+            <button type="button" class="smallbtn meal-analyze" id="mealanalyze" disabled>
+              Analyser les indicateurs
+            </button>
+            <p class="hint" id="mealnutritionhint" hidden></p>
+            <p class="ai-wait" id="mealnutritionprogress" role="status" hidden></p>
             <div id="mealresult" class="meal-result" hidden></div>
           </section>
           <div class="error" id="mealerror" role="status"></div>

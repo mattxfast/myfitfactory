@@ -1,6 +1,6 @@
 // FitFactory — suivi de l’alimentation : bilan du jour (calories, macronutriments, fibres…, part des produits
 // ultra-transformés), repas détaillés, 7 derniers jours, saisie d’un repas : produits scannés (valeurs de l’étiquette,
-// Open Food Facts, voir scan.js) et/ou photo et aliments avec quantité, analysés par l’IA.
+// Open Food Facts, voir scan.js), identification des aliments puis estimation des indicateurs par l’IA.
 // Scripts classiques chargés dans l’ordre par index.html (portée globale partagée) ; boot.js démarre l’application en dernier.
 // L’analyse demande le réseau (jamais en file d’attente) ; la photo, réduite sur le téléphone, n’est pas conservée.
 // L’enregistrement d’un repas déjà analysé fonctionne hors ligne (client_id).
@@ -12,10 +12,7 @@ const MEAL_TIMEOUT = 100000,
 let nutritionDay = null,
   meals = [],
   mealExpanded = new Set(),
-  // Repas en cours de saisie : identifiant (modification), photo réduite, produits scannés, dernière analyse de l’IA
-  // (photo et aliments saisis seulement), analyse périmée ?
-  mealDraft = {id: null, photo: "", scanned: [], analysis: null, stale: false},
-  mealAnalyzing = false;
+  mealDraft;
 
 const kcalText = v => Math.round(Number(v) || 0).toLocaleString("fr-FR");
 const gramText = v => (Math.round((Number(v) || 0) * 10) / 10).toLocaleString("fr-FR") + " g";
@@ -163,39 +160,49 @@ function renderMealPhoto() {
   $("#mealphotohint").hidden = !mealDraft.photo;
   $("#mealphoto img").src = mealDraft.photo || "";
 }
-// Description, photo ou aliments saisis : à analyser par l’IA (les produits scannés n’en ont pas besoin).
 const mealDescription = () => $("#mealform").elements.description.value.trim();
-const mealHasFreeInput = () => !!(mealDescription() || mealDraft.photo || mealItemsInput().length);
-const mealAiItems = () => (mealDraft.analysis && !mealDraft.stale ? mealDraft.analysis.items : []);
-const mealNeedsAnalysis = () => mealHasFreeInput() && (!mealDraft.analysis || mealDraft.stale);
-// Résultat : produits scannés et aliments analysés (ou valeurs du repas modifié) ; une saisie modifiée depuis
-// l’analyse la rend périmée.
+const mealNeedsComposition = () =>
+  !!(mealDescription() || (mealDraft.photo !== mealDraft.recognizedPhoto && mealDraft.photo));
+const mealNeedsAnalysis = () => mealItemsInput().length > 0 && !mealDraft.analysis;
 function renderMealResult() {
-  const a = mealDraft.analysis,
-    items = [...mealDraft.scanned, ...mealAiItems()],
-    totals = sumNutrients(items);
-  $("#mealresult").hidden = mealAnalyzing || (!items.length && !a);
-  $("#mealsave").disabled = mealAnalyzing || mealDraft.saving || mealNeedsAnalysis() || !items.length;
-  $("#mealempty").hidden = mealDraft.scanned.length > 0 || $("#mealitems").childElementCount > 0;
-  $("#mealanalyze").hidden = !mealHasFreeInput() && !a;
-  $("#mealanalyze").textContent = a ? "Relancer l’analyse" : "Analyser avec l’IA";
-  if ($("#mealresult").hidden) return;
-  $("#mealresult").innerHTML =
-    (mealDraft.stale ? `<p class="error">Saisie modifiée : relance l’analyse avant d’enregistrer.</p>` : "") +
-    (items.length
-      ? `<p class="meal-result-total"><strong>${kcalText(totals.kcal)} kcal</strong> · P ${gramText(totals.protein_g)} · G ${gramText(totals.carbs_g)} · L ${gramText(totals.fat_g)}</p>` +
-        mealDetail({
-          ...totals,
-          items,
-          remarks: mealAiItems().length || !a?.items.length ? a?.remarks : "",
-          confidence: mealAiItems().length ? a.confidence : "",
-        })
-      : `<p class="meal-remarks">${esc(a?.remarks || "Aucun aliment reconnu.")}</p>`);
+  const draft = mealDraft,
+    rows = mealItemsInput(),
+    a = draft.analysis,
+    items = [...draft.scanned, ...(a?.items || [])],
+    pendingSource = mealNeedsComposition(),
+    pendingIndicators = rows.length > 0 && !a,
+    busy = draft.action || draft.saving;
+  $("#findmealfoods").disabled = !!(busy || !draft.aiEnabled || (!draft.photo && !mealDescription()));
+  $("#mealanalyze").disabled = !!(
+    busy ||
+    pendingSource ||
+    (!rows.length && !draft.scanned.length) ||
+    (rows.length && !draft.aiEnabled)
+  );
+  $("#mealsave").disabled = !!(busy || pendingSource || pendingIndicators || !items.length);
+  $("#mealempty").hidden = draft.scanned.length > 0 || $("#mealitems").childElementCount > 0;
+
+  const hint = $("#mealnutritionhint");
+  hint.hidden = !!draft.action || (!pendingSource && !pendingIndicators);
+  hint.textContent = pendingSource
+    ? "Trouve les aliments de la photo ou de la description avant d’analyser les indicateurs."
+    : "Relis les aliments et les portions, puis analyse les indicateurs.";
+
+  const result = $("#mealresult");
+  result.hidden = !!draft.action || pendingSource || pendingIndicators || !items.length || !draft.showIndicators;
+  if (result.hidden) return;
+  const totals = sumNutrients(items);
+  result.innerHTML =
+    `<p class="meal-result-total"><strong>${kcalText(totals.kcal)} kcal</strong> · P ${gramText(totals.protein_g)} · G ${gramText(totals.carbs_g)} · L ${gramText(totals.fat_g)}</p>` +
+    mealDetail({...totals, items, remarks: a?.remarks, confidence: a?.confidence});
 }
 function mealInputChanged() {
   mealDraft.revision++;
-  if (mealDraft.analysis) mealDraft.stale = true;
   renderMealResult();
+}
+function mealRowsChanged() {
+  mealDraft.analysis = null;
+  mealInputChanged();
 }
 function openMeal(meal) {
   const form = $("#mealform"),
@@ -205,18 +212,19 @@ function openMeal(meal) {
   form.reset();
   $("#mealmanual").hidden = true;
   $("#showmealmanual").setAttribute("aria-expanded", "false");
-  mealDraft = {
+  const draft = (mealDraft = {
     id: meal?.id || null,
     photo: "",
+    recognizedPhoto: "",
     scanned,
-    analysis: others.length
-      ? {title: meal.title, items: others, confidence: meal.confidence, remarks: meal.remarks}
-      : null,
-    stale: false,
+    analysis: others.length ? {items: others, confidence: meal.confidence, remarks: meal.remarks} : null,
+    action: null,
+    aiEnabled: true,
+    showIndicators: !!meal,
     revision: 0,
     saving: false,
     clientId: null,
-  };
+  });
   $("#mealdialogtitle").textContent = meal ? "Modifier le repas" : "Nouveau repas";
   f.meal_date.max = today();
   f.meal_date.value = meal?.meal_date || nutritionDay || today();
@@ -228,23 +236,24 @@ function openMeal(meal) {
   renderMealPhoto();
   renderMealResult();
   $("#mealerror").textContent = "";
-  $("#mealprogress").hidden = true;
-  $("#mealanalyze").disabled = false;
+  $("#mealcompositionprogress").hidden = true;
+  $("#mealnutritionprogress").hidden = true;
+  $("#mealphoto").classList.remove("scanning");
   $("#mealdialog").showModal();
   // Analyse indisponible sans clé OpenAI : on l’indique tout de suite (les produits scannés restent possibles).
   sendApi("/meal-analysis", "GET")
     .then(d => {
-      if (d.enabled) return;
+      if (d.enabled || draft !== mealDraft) return;
+      draft.aiEnabled = false;
       $("#mealerror").textContent =
-        "L’analyse par IA n’est pas encore activée (clé OpenAI manquante) : seuls les produits scannés sont comptés.";
-      $("#mealanalyze").disabled = true;
+        "L’IA est indisponible. Les produits scannés utilisent les valeurs de leur étiquette.";
+      renderMealResult();
     })
     .catch(() => {});
 }
 // Produit scanné ajouté depuis la fenêtre de scan (scan.js).
 function addScannedItem(item) {
   mealDraft.scanned.push(item);
-  // L’IA a été prévenue des produits déjà comptés : un nouveau produit rend son analyse périmée.
   renderMealScanned();
   mealInputChanged();
 }
@@ -291,6 +300,7 @@ $("#mealform").elements.photo.onchange = async e => {
 };
 $("#mealphotoremove").onclick = () => {
   mealDraft.photo = "";
+  mealDraft.recognizedPhoto = "";
   renderMealPhoto();
   mealInputChanged();
 };
@@ -304,7 +314,7 @@ $("#mealitems").onclick = e => {
   const button = e.target.closest("[data-remove-item]");
   if (!button) return;
   button.parentElement.remove();
-  mealInputChanged();
+  mealRowsChanged();
 };
 $("#mealscanned").onclick = e => {
   const button = e.target.closest("[data-remove-scanned]");
@@ -313,79 +323,107 @@ $("#mealscanned").onclick = e => {
   renderMealScanned();
   mealInputChanged();
 };
-$("#mealitems").oninput = mealInputChanged;
-$("#mealform").elements.note.oninput = mealInputChanged;
+$("#mealitems").oninput = mealRowsChanged;
+$("#mealform").elements.note.oninput = mealRowsChanged;
 $("#mealform").elements.description.oninput = mealInputChanged;
-$("#mealanalyze").onclick = async () => {
-  if (mealAnalyzing) return;
-  const f = $("#mealform").elements,
-    draft = mealDraft,
+
+async function requestMealAnalysis(stage, fields, progress, onResult) {
+  const draft = mealDraft,
     revision = draft.revision,
-    description = mealDescription(),
-    items = mealItemsInput();
+    composition = stage === "composition";
   $("#mealerror").textContent = "";
-  if (!description && !draft.photo && !items.length) {
-    $("#mealerror").textContent = "Décris le repas, ajoute une photo ou saisis un aliment.";
-    return;
-  }
   if (!navigator.onLine) {
     $("#mealerror").textContent = OFFLINE_MESSAGE;
     return;
   }
-  mealAnalyzing = true;
-  $("#mealanalyze").disabled = true;
-  $("#mealsave").disabled = true;
-  // Le résultat précédent est masqué pendant l’analyse : le nouveau apparaît en fondu.
-  $("#mealresult").hidden = true;
-  $("#mealphoto").classList.add("scanning");
-  aiWaitStart($("#mealprogress"), "Analyse en cours… (jusqu’à une minute)");
+  draft.action = stage;
+  renderMealResult();
+  if (composition) $("#mealphoto").classList.add("scanning");
+  aiWaitStart(progress, composition ? "Recherche des aliments…" : "Analyse des indicateurs…");
   try {
-    const d = await sendApi(
-      "/meal-analysis",
-      "POST",
-      {
-        photo: draft.photo || null,
-        description,
-        items,
-        note: f.note.value.trim(),
-        known: draft.scanned.map(x => ({name: x.name, quantity: x.quantity})),
-      },
-      MEAL_TIMEOUT
-    );
+    const data = await sendApi("/meal-analysis", "POST", {stage, ...fields}, MEAL_TIMEOUT);
     if (draft !== mealDraft) return;
     if (revision !== draft.revision) {
       $("#mealerror").textContent =
         "La saisie a changé pendant l’analyse. Relance-la pour obtenir le nouveau résultat.";
       return;
     }
-    draft.analysis = d.analysis;
-    draft.stale = false;
-    // Les aliments reconnus remplacent la saisie : on peut les corriger puis relancer l’analyse.
-    if (d.analysis.items.length) {
-      renderMealItems(d.analysis.items.map(x => ({name: x.name, quantity: x.quantity})));
-      f.description.value = "";
-    }
-    if (!f.title.value.trim()) f.title.value = d.analysis.title;
+    const completed = onResult(data);
     $("#mealphoto").classList.remove("scanning");
-    await aiWaitDone($("#mealprogress"), "Analyse terminée");
+    if (completed) await aiWaitDone(progress, composition ? "Aliments trouvés" : "Indicateurs calculés");
   } catch (x) {
     if (draft === mealDraft) $("#mealerror").textContent = x.offline ? OFFLINE_MESSAGE : x.message;
   } finally {
-    mealAnalyzing = false;
-    $("#mealanalyze").disabled = false;
-    $("#mealprogress").hidden = true;
-    $("#mealphoto").classList.remove("scanning");
-    renderMealResult();
+    if (draft === mealDraft) {
+      draft.action = null;
+      progress.hidden = true;
+      $("#mealphoto").classList.remove("scanning");
+      renderMealResult();
+    }
   }
+}
+
+$("#findmealfoods").onclick = () => {
+  const f = $("#mealform").elements,
+    draft = mealDraft,
+    items = mealItemsInput();
+  return requestMealAnalysis(
+    "composition",
+    {
+      photo: draft.photo || null,
+      description: mealDescription(),
+      items,
+      note: f.note.value.trim(),
+      known: draft.scanned.map(x => ({name: x.name, quantity: x.quantity})),
+    },
+    $("#mealcompositionprogress"),
+    ({composition}) => {
+      if (composition.items.length || items.length || draft.scanned.length) {
+        draft.recognizedPhoto = draft.photo;
+        f.description.value = "";
+      }
+      if (!composition.items.length) {
+        $("#mealerror").textContent = composition.remarks || "Aucun nouvel aliment reconnu.";
+        return false;
+      }
+      if (!f.title.value.trim()) f.title.value = composition.title;
+      renderMealItems(composition.items);
+      mealRowsChanged();
+      return true;
+    }
+  );
+};
+
+$("#mealanalyze").onclick = () => {
+  const draft = mealDraft,
+    f = $("#mealform").elements,
+    items = mealItemsInput();
+  if (!items.length) {
+    // Pour les produits scannés, les valeurs nutritionnelles viennent de l’étiquette.
+    draft.showIndicators = true;
+    renderMealResult();
+    return;
+  }
+  return requestMealAnalysis(
+    "nutrition",
+    {items, note: f.note.value.trim()},
+    $("#mealnutritionprogress"),
+    ({analysis}) => {
+      draft.analysis = analysis;
+      draft.showIndicators = true;
+      if (!f.title.value.trim()) f.title.value = analysis.title;
+      return true;
+    }
+  );
 };
 $("#mealform").onsubmit = async e => {
   e.preventDefault();
   const f = e.target.elements,
     draft = mealDraft,
     a = draft.analysis,
-    aiItems = mealAiItems(),
-    items = [...mealDraft.scanned, ...aiItems];
-  if (mealAnalyzing || draft.saving || mealNeedsAnalysis()) return;
+    aiItems = a?.items || [],
+    items = [...draft.scanned, ...aiItems];
+  if (draft.action || draft.saving || mealNeedsComposition() || mealNeedsAnalysis()) return;
   if (!items.length) {
     $("#mealerror").textContent = "Aucun aliment : scanne un produit ou complète la saisie et lance l’analyse.";
     return;
@@ -393,7 +431,7 @@ $("#mealform").onsubmit = async e => {
   const body = {
     meal_date: f.meal_date.value,
     meal_time: f.meal_time.value,
-    title: f.title.value.trim() || (aiItems.length && a.title) || mealDraft.scanned[0]?.name || "Repas",
+    title: f.title.value.trim() || draft.scanned[0]?.name || aiItems[0]?.name || "Repas",
     note: f.note.value.trim(),
     items,
     confidence: aiItems.length ? a.confidence : "",
