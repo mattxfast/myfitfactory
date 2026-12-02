@@ -2583,7 +2583,6 @@ button:disabled {
   line-height: 1.3;
 }
 #view-admin .admin-add,
-#view-prs .admin-add,
 #view-box .admin-add {
   width: 34px;
   height: 34px;
@@ -2600,7 +2599,6 @@ button:disabled {
   justify-content: center;
 }
 #view-admin .admin-add:hover,
-#view-prs .admin-add:hover,
 #view-box .admin-add:hover {
   background: rgba(255, 255, 255, 0.32);
 }
@@ -2653,13 +2651,11 @@ button:disabled {
 
 /* Administration : bouton d'ajout bleu et formulaires dans des fenêtres modales. */
 #view-admin .admin-add,
-#view-prs .admin-add,
 #view-box .admin-add {
   background: var(--blue);
   color: var(--on-accent);
 }
 #view-admin .admin-add:hover,
-#view-prs .admin-add:hover,
 #view-box .admin-add:hover {
   background: var(--blue-hover);
 }
@@ -2677,7 +2673,6 @@ button:disabled {
   outline-offset: 3px;
 }
 #view-admin .admin-group-title .admin-add,
-#view-prs .admin-group-title .admin-add,
 #view-account .admin-group-title .admin-add,
 #view-box .admin-group-title .admin-add {
   cursor: pointer;
@@ -2833,7 +2828,6 @@ button:disabled {
   text-align: left;
 }
 #view-admin .admin-add,
-#view-prs .admin-add,
 #view-box .admin-add {
   margin-left: auto;
 }
@@ -3234,9 +3228,6 @@ button:disabled {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 7px;
   margin: 0;
-}
-#view-prs .pr-category-group .admin-add {
-  margin-left: auto;
 }
 #view-prs .pr-category-group.collapsed .pr-category-body {
   display: none;
@@ -3685,7 +3676,6 @@ button:disabled {
   text-align: left;
 }
 #view-admin .admin-group-title .admin-add,
-#view-prs .admin-group-title .admin-add,
 #view-account .admin-group-title .admin-add,
 #view-box .admin-group-title .admin-add,
 #view-prs .pr-section-title .addpr {
@@ -3941,6 +3931,13 @@ button:disabled {
 #view-prs #prcards {
   margin: 0;
 }
+#view-prs .admin-group-title {
+  min-height: var(--list-row-height);
+  padding-block: 4px;
+}
+#view-prs .admin-group-title .weekheading-action {
+  margin-left: auto;
+}
 #view-prs .pr-category-group {
   margin: 0 0 var(--section-content-gap);
 }
@@ -4015,6 +4012,7 @@ button:disabled {
 #view-sessions .weekcount .smallbtn,
 #view-sessions .weekheading .weekheading-action,
 #view-nutrition .weekheading .weekheading-action,
+#view-prs .admin-group-title .weekheading-action,
 #view-admin .admin-row-actions .smallbtn,
 #view-box .admin-row-actions .smallbtn {
   width: var(--list-button-size);
@@ -4049,6 +4047,9 @@ button:disabled {
     --page-content-gap: 16px;
     --section-content-gap: 9px;
     --content-item-gap: 9px;
+  }
+  #view-prs .admin-group-title {
+    min-height: calc(var(--list-row-height) - 2px);
   }
 }
 

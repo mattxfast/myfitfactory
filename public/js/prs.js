@@ -200,11 +200,13 @@ function renderPrCategory(category, items) {
     (collapsed ? "＋" : "−") +
     "</span><span>" +
     label +
-    '</span><button type="button" class="admin-add" data-add-pr="' +
+    '</span><button type="button" class="smallbtn weekheading-action" data-add-pr="' +
     category +
     '" aria-label="Ajouter un PR ' +
     label +
-    '" title="Ajouter un PR">＋</button></div><div class="admin-group-body"><div class="pr-category-body">' +
+    '" title="Ajouter un PR">' +
+    ADD_ICON +
+    '</button></div><div class="admin-group-body"><div class="pr-category-body">' +
     (content || '<div class="admin-row section-empty"><span>Pas de PR enregistré</span></div>') +
     "</div></div></section>"
   );
@@ -375,7 +377,7 @@ function renderPrs() {
       button.querySelector(".admin-collapse-indicator").textContent = isCollapsed ? "＋" : "−";
     };
     button.onclick = e => {
-      if (!e.target.closest(".admin-add")) toggle();
+      if (!e.target.closest("button")) toggle();
     };
     button.onkeydown = e => {
       if (e.target === button && (e.key === "Enter" || e.key === " ")) {

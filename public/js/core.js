@@ -120,6 +120,8 @@ function toast(t) {
   $("#toast").classList.add("show");
   setTimeout(() => $("#toast").classList.remove("show"), 2200);
 }
+const ADD_ICON =
+  '<svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg>';
 // Attente d’une réponse de l’IA (WOD, repas) : étoiles qui scintillent et message, puis coche brève à l’arrivée
 // du résultat, avant de l’afficher. L’élément est un <p class="ai-wait">, masqué par l’appelant à la fin.
 const AI_WAIT_ICON =

@@ -174,7 +174,7 @@ Dans **Administration → Paramètres → Liste des mouvements**, le formulaire 
 
 La migration V46 ajoute `movement_catalog.category`. Les mouvements sans catégorie explicite gardent leur classement selon leur mesure d'origine (`load` → Lift, `force` → Force, `reps` → Gym, `distance` → Engine). Le catalogue et les records renvoient la catégorie effective dans le champ `category`.
 
-Chaque catégorie qui contient des mouvements au catalogue a un bandeau repliable. Elle affiche « Pas de PR enregistré » si l'historique est vide. Le ＋ ouvre « Nouveau PR » avec les seuls mouvements de cette catégorie. Les cartes PR suivent l'ordre du catalogue. L'historique d'un mouvement affiche ses enregistrements et sa courbe d'évolution. Les enregistrements peuvent être supprimés depuis leur historique.
+Chaque catégorie qui contient des mouvements au catalogue a un bandeau repliable de la même hauteur que la rubrique Repas. Si l’historique est vide, la catégorie affiche « Pas de PR enregistré ». Le bouton ＋ reprend le style de celui de Repas et ouvre « Nouveau PR » avec les seuls mouvements de la catégorie. Les cartes PR suivent l'ordre du catalogue. L'historique d'un mouvement affiche ses enregistrements et sa courbe d'évolution. Les enregistrements peuvent être supprimés depuis leur historique.
 
 ### Compte et administration
 - Page « Mon compte » (pastille aux initiales en haut, cerclée tant qu'on est sur la page) : rubriques Profil, Mes box, Apparence, Rappels, Export Excel et Déconnexion, chacune avec un bandeau de titre et repliable (−/＋).
