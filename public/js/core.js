@@ -137,6 +137,86 @@ function aiWaitDone(el, text) {
   el.querySelector(".ai-wait-text").textContent = text;
   return new Promise(r => setTimeout(r, 700));
 }
+// Photo réduite sur le téléphone et convertie en JPEG avant l’envoi à l’analyse.
+async function shrinkPhoto(file, maxSide = 1024) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((ok, ko) => {
+      const i = new Image();
+      i.onload = () => ok(i);
+      i.onerror = () => ko(Error("Image illisible : choisis une photo JPEG ou PNG."));
+      i.src = url;
+    });
+    const scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight)),
+      canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+    canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL("image/jpeg", 0.8);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+function setupWodPhotoImport(form, onImport) {
+  const section = form.querySelector("[data-wod-photo]");
+  section.append($("#wodphotoimport").content.cloneNode(true));
+  const buttons = [...section.querySelectorAll("button")],
+    inputs = section.querySelectorAll('input[type="file"]'),
+    wait = section.querySelector("[data-wodphotowait]"),
+    status = section.querySelector("[data-wodphotostatus]"),
+    error = section.querySelector("[data-wodphotoerror]");
+  let pending;
+
+  async function importPhoto(event) {
+    const input = event.target,
+      file = input.files[0];
+    input.value = "";
+    if (!file || pending) return;
+    const request = (pending = Symbol()),
+      current = () => pending === request && form.closest("dialog").open;
+
+    error.textContent = "";
+    status.hidden = true;
+    buttons.forEach(button => (button.disabled = true));
+    aiWaitStart(wait, "Lecture du tableau en cours…");
+    try {
+      const photo = await shrinkPhoto(file, 1600);
+      if (!current()) return;
+      const {name, blocks} = await sendApi("/wod-photo-analysis", "POST", {photo}, 100000);
+      if (!current()) return;
+      const fields = form.elements,
+        values = [[fields.name, name], ...WOD_BLOCKS.map(([type]) => [fields["block_" + type], blocks[type]])].filter(
+          ([, value]) => value
+        );
+      const hasEdits = values.some(([field, value]) => field.value.trim() && field.value !== value);
+      if (hasEdits && !window.confirm("Remplacer les champs déjà remplis par le texte lu sur la photo ?")) return;
+      for (const [field, value] of values) field.value = value;
+      onImport?.();
+      status.textContent = "Relis et corrige le contenu transcrit avant d’enregistrer le WOD.";
+      status.hidden = false;
+    } catch (x) {
+      if (current()) error.textContent = x.message;
+    } finally {
+      if (pending === request) {
+        pending = null;
+        wait.hidden = true;
+        buttons.forEach(button => (button.disabled = false));
+      }
+    }
+  }
+
+  inputs.forEach((input, index) => {
+    buttons[index].onclick = () => input.click();
+    input.onchange = importPhoto;
+  });
+  return visible => {
+    pending = null;
+    section.hidden = !visible;
+    wait.hidden = status.hidden = true;
+    error.textContent = "";
+    buttons.forEach(button => (button.disabled = false));
+  };
+}
 function esc(s) {
   return String(s ?? "").replace(
     /[&<>"']/g,

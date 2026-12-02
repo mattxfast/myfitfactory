@@ -243,7 +243,7 @@ test("IA : suivi des tokens et du coût, réservé à l'administrateur", async (
   );
   assert.deepEqual(
     res.data.features.map(f => f.feature),
-    ["wod", "wod_du_jour", "wod_commun", "repas", "bilan_mensuel"]
+    ["wod", "wod_du_jour", "wod_commun", "wod_photo", "repas", "bilan_mensuel"]
   );
   // 800 entrée à 0,25 $ + 200 en cache à 0,025 $ + 500 sortie à 2 $ (par million) ; modèle inconnu : pas de coût
   assert.ok(

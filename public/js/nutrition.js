@@ -6,7 +6,6 @@
 // L’enregistrement d’un repas déjà analysé fonctionne hors ligne (client_id).
 
 const MEAL_TIMEOUT = 100000,
-  MEAL_PHOTO_SIDE = 1024,
   NUTRIENT_KEYS = ["kcal", "protein_g", "carbs_g", "sugars_g", "fat_g", "sat_fat_g", "fiber_g", "salt_g"],
   MEAL_CONFIDENCE = {faible: "Estimation approximative", moyenne: "Estimation moyenne", bonne: "Estimation fiable"};
 let nutritionDay = null,
@@ -256,26 +255,6 @@ function addScannedItem(item) {
   mealDraft.scanned.push(item);
   renderMealScanned();
   mealInputChanged();
-}
-// Photo réduite sur le téléphone (1024 px au plus, JPEG) avant l’envoi à l’analyse.
-async function shrinkPhoto(file) {
-  const url = URL.createObjectURL(file);
-  try {
-    const img = await new Promise((ok, ko) => {
-      const i = new Image();
-      i.onload = () => ok(i);
-      i.onerror = () => ko(Error("Image illisible : choisis une photo JPEG ou PNG."));
-      i.src = url;
-    });
-    const scale = Math.min(1, MEAL_PHOTO_SIDE / Math.max(img.naturalWidth, img.naturalHeight)),
-      canvas = document.createElement("canvas");
-    canvas.width = Math.round(img.naturalWidth * scale);
-    canvas.height = Math.round(img.naturalHeight * scale);
-    canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
-    return canvas.toDataURL("image/jpeg", 0.8);
-  } finally {
-    URL.revokeObjectURL(url);
-  }
 }
 $("#pickmealphoto").onclick = () => $("#mealform").elements.photo.click();
 $("#showmealmanual").onclick = () => {

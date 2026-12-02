@@ -23,6 +23,7 @@ import {
   dailyOptionsInput,
   dailyWodToText,
 } from "./ai.js";
+import {analyzeWodPhoto} from "./wod-photo.js";
 import {MEAL_DAILY_LIMIT, NUTRIENTS, analyzeMeal, mealAnalysisInput, mealInput} from "./nutrition.js";
 import {FOOD_CACHE_DAYS, fetchProduct, validBarcode} from "./foodfacts.js";
 import {athleteProfileInput, computeFitness} from "./fitness.js";
@@ -4918,6 +4919,11 @@ async function api(r, e, p, ctx = null, apiUser = null) {
       return json({ok: true});
     }
     return json({error: "Route inconnue."}, 404);
+  }
+  if (r.method === "POST" && p === "/api/wod-photo-analysis") {
+    if (!e.OPENAI_API_KEY) return json({error: "La lecture de photo par IA n’est pas encore configurée."}, 503);
+    const out = await analyzeWodPhoto(e, r, u.id, localToday());
+    return out.error ? json({error: out.error}, out.status) : json(out);
   }
   // Suivi de l'alimentation : analyse d'un repas par IA (jamais enregistrée seule), puis repas enregistrés.
   if (r.method === "GET" && p === "/api/meal-analysis") {

@@ -73,12 +73,16 @@ document.querySelectorAll("[data-newwod]").forEach(
 // ajustés) ; modification possible tant qu’aucune séance n’y est rattachée.
 const MANUAL_BLOCKS = WOD_BLOCKS;
 $("#manualwodblocks").innerHTML = renderWodFields(null, "");
+const resetDailyWodPhoto = setupWodPhotoImport($("#manualwodform"), () => {
+  $("#manualwodform").dataset.movements = "[]";
+});
 function openManualWod(w = null) {
   const form = $("#manualwodform"),
     f = form.elements,
     days = [today(), addDays(today(), 1)];
   if (w && !days.includes(w.wod_date)) days.unshift(w.wod_date);
   form.reset();
+  resetDailyWodPhoto(!w);
   f.id.value = w?.id || "";
   f.wod_date.innerHTML = days
     .map(d => `<option value="${d}">${esc(dailyDayLabel(d) + " (" + wodDay(d) + ")")}</option>`)

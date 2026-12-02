@@ -1,6 +1,6 @@
 // Suivi de l'alimentation : analyse d'un repas par IA (photo, description libre et/ou aliments saisis avec leur quantité), validation des
 // repas enregistrés. La photo n'est jamais conservée : elle n'est transmise qu'à l'API OpenAI le temps de l'analyse.
-import {openAIJson} from "./ai.js";
+import {openAIJson, validAiPhoto} from "./ai.js";
 
 const MEAL_PROMPT_VERSIONS = {
   combined: "repas-v3",
@@ -10,7 +10,6 @@ const MEAL_PROMPT_VERSIONS = {
 export const MEAL_DAILY_LIMIT = 50; // analyses par utilisateur et par 24 h (maîtrise du coût)
 export const MEAL_MAX_ITEMS = 30;
 const MEAL_DESCRIPTION_MAX = 1000;
-export const MEAL_PHOTO_MAX = 2_000_000; // longueur maximale de l'image encodée (data URL), après réduction côté front
 // Valeurs nutritionnelles d'un aliment et d'un repas (en kcal ou en grammes) : clé de l'API → clé du schéma de l'IA.
 export const NUTRIENTS = {
   kcal: "kcal",
@@ -48,8 +47,7 @@ export function mealAnalysisInput(b) {
     .filter(x => x.name);
   if (items.length > MEAL_MAX_ITEMS) return {error: MEAL_MAX_ITEMS + " aliments au plus par repas."};
   const photo = b.photo ? String(b.photo) : "";
-  if (photo && (photo.length > MEAL_PHOTO_MAX || !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(photo)))
-    return {error: "Photo invalide ou trop lourde."};
+  if (photo && !validAiPhoto(photo)) return {error: "Photo invalide ou trop lourde."};
   if (b.description !== undefined && (typeof b.description !== "string" || b.description.length > MEAL_DESCRIPTION_MAX))
     return {error: "La description du repas doit contenir au plus " + MEAL_DESCRIPTION_MAX + " caractères."};
   const description = text(b.description, MEAL_DESCRIPTION_MAX);

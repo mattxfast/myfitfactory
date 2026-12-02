@@ -217,7 +217,7 @@ export const AI_PRICES = [
   [/^o3/, 2, 0.5, 8],
 ];
 // Fonctionnalités suivies (nom du schéma JSON envoyé à l'API), dans l'ordre d'affichage.
-export const AI_FEATURES = ["wod", "wod_du_jour", "wod_commun", "repas", "bilan_mensuel"];
+export const AI_FEATURES = ["wod", "wod_du_jour", "wod_commun", "wod_photo", "repas", "bilan_mensuel"];
 // Coût estimé en dollars, ou null si le tarif du modèle est inconnu.
 export function aiCost(model, {input_tokens = 0, cached_tokens = 0, output_tokens = 0}) {
   const price = AI_PRICES.find(([re]) => re.test(String(model)));
@@ -256,6 +256,15 @@ async function recordUsage(env, feature, userId, model, usage) {
   } catch (err) {
     console.error("Suivi des tokens", err?.message);
   }
+}
+
+export const AI_PHOTO_MAX = 2_000_000;
+export function validAiPhoto(photo) {
+  return (
+    typeof photo === "string" &&
+    photo.length <= AI_PHOTO_MAX &&
+    /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(photo)
+  );
 }
 
 export async function openAIJson(env, {instructions, input, name, schema, check, refusal, userId = null}) {

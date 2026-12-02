@@ -736,6 +736,7 @@ $("#programform").onsubmit = async e => {
   }
 };
 const weeklyWodForm = $("#weeklywodform");
+const resetProgramWodPhoto = setupWodPhotoImport($("#wodform"));
 let weeklyWodDraft, wodTemplateContent;
 function openWod(pid, w = null, week = "") {
   if (
@@ -748,6 +749,7 @@ function openWod(pid, w = null, week = "") {
     return toast(COMPLETED_WOD_MESSAGE);
   const f = $("#wodform"),
     weekly = !!(week && w?.is_tracked);
+  resetProgramWodPhoto(!weekly && !w);
   f.hidden = weekly;
   weeklyWodForm.hidden = !weekly;
   if (weekly) {

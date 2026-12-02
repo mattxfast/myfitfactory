@@ -946,6 +946,18 @@
           <div class="error" id="coachinviteerror"></div>
         </form>
       </dialog>
+      <template id="wodphotoimport">
+        <h3>Importer une photo du tableau</h3>
+        <div class="two">
+          <button type="button" class="smallbtn">Prendre une photo</button>
+          <button type="button" class="smallbtn">Choisir une photo</button>
+        </div>
+        <input data-wodphotocamera type="file" accept="image/*" capture="environment" hidden />
+        <input data-wodphotofile type="file" accept="image/*" hidden />
+        <p class="ai-wait" data-wodphotowait role="status" hidden></p>
+        <p class="muted" data-wodphotostatus role="status" hidden></p>
+        <div class="error" data-wodphotoerror role="alert"></div>
+      </template>
       <dialog id="woddialog" class="modal">
         <form id="wodform" method="dialog">
           <div class="sectionhead">
@@ -953,6 +965,7 @@
             <button type="button" class="iconbtn" id="closewod">×</button>
           </div>
           <input type="hidden" name="program_id" /><input type="hidden" name="wod_id" />
+          <section class="form-block" data-wod-photo hidden></section>
           <section class="form-block">
             <h3>WOD</h3>
             <label>Nom du WOD<input name="name" placeholder="WOD 1 — Force" required maxlength="100" /></label
@@ -1689,7 +1702,7 @@
             <b>🎲 WOD de référence</b
             ><small>Un Girl, un Hero… tiré au hasard, pour te mesurer dans le temps.</small></button
           ><button type="button" class="newwod-option" data-newwod="manual">
-            <b>✏️ Saisie manuelle</b><small>Tu écris ton propre WOD, bloc par bloc.</small></button
+            <b>✏️ Saisie manuelle</b><small>Écris ton WOD bloc par bloc ou importe une photo du tableau.</small></button
           ><button type="button" class="newwod-option" data-newwod="common" hidden>
             <b>🎯 WOD du jour</b><small></small>
           </button>
@@ -1705,6 +1718,7 @@
           <div class="manualwod-ai">
             <button type="button" class="smallbtn" id="manualwodai">✨ Pré-remplir avec l’IA</button>
           </div>
+          <section class="form-block" data-wod-photo hidden></section>
           <section class="form-block">
             <h3>WOD</h3>
             <label>Nom (facultatif)<input name="name" maxlength="100" placeholder="Mon WOD" /></label>

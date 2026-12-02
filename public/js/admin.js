@@ -42,6 +42,7 @@ const AI_FEATURE_NAMES = {
   wod: "WOD (programme)",
   wod_du_jour: "WOD du jour",
   wod_commun: "WOD aléatoire",
+  wod_photo: "Photo de tableau WOD",
   repas: "Repas",
   bilan_mensuel: "Bilan mensuel",
 };
