@@ -135,3 +135,44 @@ test("bilan mensuel : mois disponibles, bilan d'un mois, commentaire du coach", 
   assert.equal((await bob.get("/monthly-report?month=" + month)).data.comment, "", "bilan propre à chaque compte");
   assert.equal((await bob.post("/monthly-report/comment", {month})).status, 400, "rien à commenter sans séance");
 });
+
+test("bilan alimentation : repas seuls, moyennes par jour saisi, semaines vides et isolation", async () => {
+  const current = today(),
+    month = addDays(current.slice(0, 7) + "-01", -1).slice(0, 7);
+  const meal = (actor, day, kcal, protein, carbs, fat) =>
+    actor.post("/meals", {
+      meal_date: day,
+      meal_time: "12:00",
+      title: "Test nutrition",
+      items: [{name: "Aliment", quantity: "1 portion", kcal, protein_g: protein, carbs_g: carbs, fat_g: fat}],
+    });
+  for (const [actor, day, kcal, protein, carbs, fat] of [
+    [bob, month + "-01", 1200, 60, 120, 45],
+    [bob, month + "-01", 600, 30, 60, 15],
+    [bob, month + "-24", 0, 0, 0, 0],
+    [alice, month + "-01", 400, 20, 40, 10],
+    [bob, current, 800, 40, 80, 20],
+  ])
+    assert.equal((await meal(actor, day, kcal, protein, carbs, fat)).status, 200);
+  const list = (await bob.get("/monthly-reports")).data;
+  assert.deepEqual(
+    list.months.find(m => m.month === month),
+    {month, sessions: 0, meals: 3}
+  );
+  const url = "/monthly-report?month=";
+  const {nutrition, total} = (await bob.get(url + month)).data;
+  assert.equal(total, 0);
+  assert.equal(nutrition.meals, 3);
+  assert.equal(nutrition.days_logged, 2);
+  assert.equal(nutrition.days_elapsed, Number(addDays(current.slice(0, 7) + "-01", -1).slice(8)));
+  assert.deepEqual(nutrition.averages, {kcal: 900, protein_g: 45, carbs_g: 90, fat_g: 30});
+  assert.equal(nutrition.weeks[0].from, month + "-01");
+  assert.equal(nutrition.weeks[0].avg_kcal, 1800);
+  assert.ok(nutrition.weeks.some(w => w.days_logged === 0 && w.avg_kcal === null));
+  assert.ok(nutrition.weeks.some(w => w.days_logged === 1 && w.avg_kcal === 0));
+  assert.equal(nutrition.weeks.at(-1).to, addDays(current.slice(0, 7) + "-01", -1));
+  assert.equal((await alice.get(url + month)).data.nutrition.averages.kcal, 400);
+  const partial = (await bob.get(url + current.slice(0, 7))).data.nutrition;
+  assert.equal(partial.days_elapsed, Number(current.slice(8)));
+  assert.equal(partial.weeks.at(-1).to, current);
+});

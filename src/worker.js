@@ -1366,6 +1366,39 @@ function shiftMonth(month, n) {
   return d.toISOString().slice(0, 7);
 }
 const validMonth = (month, now) => /^\d{4}-(0[1-9]|1[0-2])$/.test(month) && month <= now.slice(0, 7);
+async function monthlyNutrition(e, userId, from, to) {
+  const {results: days} = await e.DB.prepare(
+    "SELECT meal_date,COUNT(*) AS meals,SUM(kcal) AS kcal,SUM(protein_g) AS protein_g,SUM(carbs_g) AS carbs_g,SUM(fat_g) AS fat_g FROM meals WHERE user_id=? AND meal_date BETWEEN ? AND ? GROUP BY meal_date"
+  )
+    .bind(userId, from, to)
+    .all();
+  const totals = {kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0},
+    weeks = new Map();
+  let mealCount = 0;
+  for (let start = mondayOfDate(from); start <= to; start = addDays(start, 7)) {
+    const end = addDays(start, 6);
+    weeks.set(start, {from: start < from ? from : start, to: end > to ? to : end, days_logged: 0, kcal: 0});
+  }
+  for (const day of days) {
+    mealCount += day.meals;
+    for (const key of Object.keys(totals)) totals[key] += day[key];
+    const week = weeks.get(mondayOfDate(day.meal_date));
+    week.days_logged++;
+    week.kcal += day.kcal;
+  }
+  return {
+    days_elapsed: daysBetween(from, to) + 1,
+    days_logged: days.length,
+    meals: mealCount,
+    averages: days.length
+      ? Object.fromEntries(Object.entries(totals).map(([key, total]) => [key, total / days.length]))
+      : null,
+    weeks: [...weeks.values()].map(({kcal, ...week}) => ({
+      ...week,
+      avg_kcal: week.days_logged ? kcal / week.days_logged : null,
+    })),
+  };
+}
 // Bilan d'un mois : séances (comparées au mois précédent), régularité, répartition, mouvements travaillés et à
 // reprendre (travaillés les deux mois précédents mais pas celui-ci), PR, benchmarks, scores de box, commentaire.
 async function monthlyReport(e, userId, month) {
@@ -1373,7 +1406,7 @@ async function monthlyReport(e, userId, month) {
     from = monthStart(month),
     to = month === now.slice(0, 7) ? now : monthEnd(month),
     prevMonth = shiftMonth(month, -1);
-  const [stats, prev, before, prs, manualBench, sessionBench, boxScores, saved] = await Promise.all([
+  const [stats, prev, before, prs, manualBench, sessionBench, boxScores, saved, nutrition] = await Promise.all([
     trainingStats(e, userId, from, to),
     trainingStats(e, userId, monthStart(prevMonth), monthEnd(prevMonth)),
     trainingStats(e, userId, monthStart(shiftMonth(month, -2)), monthEnd(prevMonth)),
@@ -1398,6 +1431,7 @@ async function monthlyReport(e, userId, month) {
       .bind(userId, from, to)
       .first(),
     e.DB.prepare("SELECT comment FROM monthly_reports WHERE user_id=? AND month=?").bind(userId, month).first(),
+    monthlyNutrition(e, userId, from, to),
   ]);
   const worked = new Set(stats.movements.map(x => x.name.toLowerCase()));
   return {
@@ -1412,6 +1446,7 @@ async function monthlyReport(e, userId, month) {
     weeks: stats.weeks.length,
     by_source: stats.by_source,
     cardio: stats.cardio,
+    nutrition,
     movements: stats.movements,
     to_resume: before.movements.filter(x => !worked.has(x.name.toLowerCase())).slice(0, 4),
     prs: prs.results,
@@ -5111,12 +5146,12 @@ async function api(r, e, p, ctx = null, apiUser = null) {
     });
   }
   // Score de forme (page PR) : 7 piliers calculés à partir du profil, des PR, des séances et des classements de box.
-  // Bilan mensuel : mois disponibles (ceux qui ont des séances, 12 au plus), bilan d'un mois, commentaire du coach.
+  // Bilan mensuel : jusqu’à 12 mois avec des séances ou des repas, détail et commentaire sportif du coach.
   if (r.method === "GET" && p === "/api/monthly-reports") {
     const x = await e.DB.prepare(
-      "SELECT substr(session_date,1,7) AS month,COUNT(*) AS sessions FROM training_sessions WHERE user_id=? GROUP BY month ORDER BY month DESC LIMIT 12"
+      "SELECT month,SUM(sessions) AS sessions,SUM(meals) AS meals FROM (SELECT substr(session_date,1,7) AS month,COUNT(*) AS sessions,0 AS meals FROM training_sessions WHERE user_id=? GROUP BY month UNION ALL SELECT substr(meal_date,1,7) AS month,0 AS sessions,COUNT(*) AS meals FROM meals WHERE user_id=? AND meal_date<=? GROUP BY month) GROUP BY month ORDER BY month DESC LIMIT 12"
     )
-      .bind(u.id)
+      .bind(u.id, u.id, localToday())
       .all();
     return json({months: x.results, current: localToday().slice(0, 7), ai: !!e.OPENAI_API_KEY});
   }

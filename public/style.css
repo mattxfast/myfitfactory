@@ -4525,6 +4525,25 @@ button:disabled {
   margin: 14px 0 0;
   font-size: 13px;
 }
+#reportbody .report-line + .progress-period {
+  margin: 5px 0 8px;
+}
+.report-nutrition-tiles {
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+}
+.report-nutrition-tiles strong small {
+  font-size: 0.6em;
+}
+.report-nutrition-weeks .progress-row {
+  grid-template-columns: 8em minmax(0, 1fr) 6em;
+}
+.report-nutrition-weeks .progress-row small {
+  display: block;
+}
+.report-nutrition-empty {
+  grid-column: 2 / -1;
+  text-align: right;
+}
 .report-comment {
   margin: 0 0 10px;
   padding: 10px 12px;

@@ -51,18 +51,20 @@ function renderReportBanner() {
     box.hidden = true;
   };
 }
-// Page PR : rubrique « BILANS MENSUELS » (12 derniers mois avec séances).
+// Page PR : rubrique « BILANS MENSUELS » (12 derniers mois avec des séances ou des repas).
 function renderReportSection() {
   const key = "records:reports",
     collapsed = !!window.cfPrCategorySections[key],
     months = reportMonths?.months || [];
   const rows = months
-    .map(
-      m =>
-        `<button type="button" class="admin-row report-row" data-report-open="${esc(m.month)}"><span>${esc(monthLabel(m.month))}${m.month === reportMonths.current ? ' <small class="muted">· en cours</small>' : ""}</span><small class="muted">${m.sessions} séance${m.sessions > 1 ? "s" : ""}</small></button>`
-    )
+    .map(m => {
+      const counts = [m.sessions ? progressPlural(m.sessions, "séance") : "", m.meals ? m.meals + " repas" : ""].filter(
+        Boolean
+      );
+      return `<button type="button" class="admin-row report-row" data-report-open="${esc(m.month)}"><span>${esc(monthLabel(m.month))}${m.month === reportMonths.current ? ' <small class="muted">· en cours</small>' : ""}</span><small class="muted">${esc(counts.join(" · "))}</small></button>`;
+    })
     .join("");
-  return `<section class="admin-group pr-category-group ${collapsed ? "collapsed" : ""}" data-pr-category="${key}"><div class="admin-group-title" role="button" tabindex="0" data-toggle-pr-category="${key}" aria-expanded="${!collapsed}"><span class="admin-collapse-indicator">${collapsed ? "＋" : "−"}</span><span>BILANS MENSUELS</span></div><div class="admin-group-body"><div class="report-list">${rows || '<div class="admin-row section-empty"><span>Pas encore de séance enregistrée</span></div>'}</div></div></section>`;
+  return `<section class="admin-group pr-category-group ${collapsed ? "collapsed" : ""}" data-pr-category="${key}"><div class="admin-group-title" role="button" tabindex="0" data-toggle-pr-category="${key}" aria-expanded="${!collapsed}"><span class="admin-collapse-indicator">${collapsed ? "＋" : "−"}</span><span>BILANS MENSUELS</span></div><div class="admin-group-body"><div class="report-list">${rows || '<div class="admin-row section-empty"><span>Aucun bilan mensuel pour le moment.</span></div>'}</div></div></section>`;
 }
 function bindReportSection(root) {
   root
@@ -82,6 +84,40 @@ async function openMonthlyReport(month) {
     $("#reportbody").innerHTML = `<p class="error">${esc(e.offline ? OFFLINE_MESSAGE : e.message)}</p>`;
   }
 }
+const reportNutritionNumber = new Intl.NumberFormat("fr-FR", {maximumFractionDigits: 1}),
+  reportNutritionDay = d => d.slice(8) + "/" + d.slice(5, 7);
+function renderReportNutrition(nutrition) {
+  if (!nutrition) return "";
+  const heading = '<h4 class="progress-title">Alimentation</h4>';
+  if (!nutrition.days_logged) return heading + '<p class="muted">Aucun repas enregistré ce mois-ci.</p>';
+  const {averages, weeks} = nutrition,
+    max = Math.max(1, ...weeks.map(w => w.avg_kcal ?? 0)),
+    tiles = [
+      [Math.round(averages.kcal), "kcal", "Énergie"],
+      [averages.protein_g, "g", "Protéines"],
+      [averages.carbs_g, "g", "Glucides"],
+      [averages.fat_g, "g", "Lipides"],
+    ].map(
+      ([value, unit, label]) =>
+        `<div><strong>${reportNutritionNumber.format(value)} <small>${unit}</small></strong><span>${label}</span></div>`
+    );
+  const bars = weeks.map(
+    w =>
+      `<div class="progress-row"><div>${reportNutritionDay(w.from)} – ${reportNutritionDay(w.to)}<small class="muted">${progressPlural(w.days_logged, "jour")} avec saisie</small></div>${
+        w.avg_kcal === null
+          ? '<span class="report-nutrition-empty muted">Aucune saisie</span>'
+          : `<span class="progress-track" aria-hidden="true"><span class="progress-fill" style="width:${(w.avg_kcal / max) * 100}%"></span></span><strong>${reportNutritionNumber.format(Math.round(w.avg_kcal))} kcal</strong>`
+      }</div>`
+  );
+  return (
+    heading +
+    `<p class="report-line">${nutrition.days_logged}/${nutrition.days_elapsed} jours avec au moins un repas saisi · ${nutrition.meals} repas</p>
+    <p class="progress-period">Moyennes par jour avec saisie, y compris les journées partiellement renseignées.</p>
+    <div class="progress-tiles report-nutrition-tiles">${tiles.join("")}</div>
+    <h5 class="progress-title">Par semaine · kcal par jour avec saisie</h5>
+    <div class="report-nutrition-weeks">${bars.join("")}</div>`
+  );
+}
 function renderMonthlyReport(r) {
   const prev = monthName(previousMonth(r.month)),
     delta = r.total - r.prev_total,
@@ -93,6 +129,7 @@ function renderMonthlyReport(r) {
   $("#reportbody").innerHTML =
     (r.complete ? "" : '<p class="hint">Mois en cours : le bilan évolue jusqu’à la fin du mois.</p>') +
     `<div class="progress-tiles"><div><strong>${r.total}</strong><span>séance${r.total > 1 ? "s" : ""}${deltaText ? " · " + esc(deltaText) : ""}</span></div><div><strong>${r.active_weeks}/${r.weeks}</strong><span>semaines actives</span></div><div><strong>${r.days}</strong><span>jour${r.days > 1 ? "s" : ""} d’entraînement</span></div></div>` +
+    renderReportNutrition(r.nutrition) +
     (r.total
       ? renderCardioStats(r.cardio) +
         `<h4 class="progress-title">Répartition</h4>${progressBars(PROGRESS_SOURCES.map(([keys, label]) => ({label, value: progressSourceCount(r.by_source, keys)})))}` +

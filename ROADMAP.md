@@ -9,7 +9,7 @@ dire « fais l'idée 7 ».
 - Nouvelle idée : l'ajouter dans la bonne rubrique avec le **numéro suivant le plus grand existant**.
 - *En italique* : la décision de Matt quand il y en a une.
 
-Prochain numéro libre : **99**
+Prochain numéro libre : **101**
 
 ## Fiabilité et exploitation
 
@@ -30,6 +30,9 @@ Prochain numéro libre : **99**
 - [x] **91.** Optimiser l’ouverture de l’app. Mesurer sur mobile le délai avant de pouvoir ouvrir un WOD, au démarrage et au retour dans l’app. Afficher la semaine de Séances en priorité, réutiliser les données en cache et charger les autres données selon les besoins de l’écran. — fait le 01/12/2026, scénario vérifié sous Chromium avec un écran iPhone 13 simulé.
 
 ## Fonctionnalités
+
+- [x] **99.** Intégrer les repas au bilan mensuel : suivi des saisies, apports moyens et répartition hebdomadaire. — fait le 02/12/2026.
+- [ ] **100.** Rapprocher alimentation et entraînement dans le bilan. Comparer les jours avec et sans séance enregistrée, puis explorer le lien entre les apports et les résultats de séances comparables.
 
 - [x] **95.** Préremplir les aliments d’un repas à partir d’une description libre analysée par l’IA. — fait le 02/12/2026 (`978ead9`)
 - [x] **96.** Ajouter un rappel repas configurable, indépendant du rappel WOD, à 21 h par défaut si aucun repas n’a été enregistré aujourd’hui. — fait le 02/12/2026 (`fea3a5e`)

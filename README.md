@@ -148,8 +148,9 @@ Une planification n'est pas une séance réalisée : elle sert de repère dans l
 ### Bilan mensuel
 - **Bandeau** en haut de la page Séances pendant les 7 premiers jours du mois (« Ton bilan d'octobre est prêt »), si le mois écoulé a des séances ; le × le masque pour ce mois (mémorisé sur l'appareil).
 - **Notification** le 1er du mois vers 10 h (heure de Paris), aux comptes qui ont activé les notifications et ont des séances le mois écoulé, une seule par mois (table `monthly_report_notices`, paquets de 5 par passage de la tâche planifiée) ; elle ouvre `/?bilan=AAAA-MM`, qui affiche directement le bilan. `TEST_PARIS_DATE` (variable de test locale uniquement, comme `TEST_PARIS_HOUR`) simule la date de Paris.
-- **Mon fitness → Bilans, rubrique BILANS MENSUELS** : les 12 derniers mois avec des séances (le mois en cours est marqué « en cours »).
+- **Mon fitness → Bilans, rubrique BILANS MENSUELS** : les 12 derniers mois avec des séances ou des repas (le mois en cours est marqué « en cours »).
 - **Fenêtre du bilan** : séances (comparées au mois précédent), semaines actives, jours d'entraînement ; répartition par origine (Mes WOD, WOD de la box, séances libres) ; mouvements les plus travaillés ; « À reprendre » (mouvements travaillés les deux mois précédents mais pas ce mois-ci) ; PR et benchmarks du mois ; scores saisis sur des WOD de box ; **le mot du coach**, écrit par l'IA à la demande (bouton, régénérable, compté dans la limite de 100 générations par 24 h, prompt `bilan-mensuel-v1` dans `src/report.js`), gardé avec le bilan (table `monthly_reports`).
+- **Alimentation** : jours avec au moins un repas saisi, nombre de repas et moyennes de calories, protéines, glucides et lipides par jour avec saisie. Les moyennes incluent les saisies partielles. Les semaines sans saisie sont indiquées séparément du zéro. Le mois en cours est arrêté à la date du jour.
 - Routes : `GET /api/monthly-reports` (mois disponibles), `GET /api/monthly-report?month=AAAA-MM`, `POST /api/monthly-report/comment` (`month`).
 
 ### Records personnels (PR)
