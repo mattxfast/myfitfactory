@@ -162,8 +162,9 @@ function renderMealPhoto() {
   $("#mealphoto").hidden = !mealDraft.photo;
   $("#mealphoto img").src = mealDraft.photo || "";
 }
-// Photo ou aliments saisis : à analyser par l’IA (les produits scannés n’en ont pas besoin).
-const mealHasFreeInput = () => !!mealDraft.photo || mealItemsInput().length > 0;
+// Description, photo ou aliments saisis : à analyser par l’IA (les produits scannés n’en ont pas besoin).
+const mealDescription = () => $("#mealform").elements.description.value.trim();
+const mealHasFreeInput = () => !!(mealDescription() || mealDraft.photo || mealItemsInput().length);
 const mealAiItems = () => (mealDraft.analysis && !mealDraft.stale ? mealDraft.analysis.items : []);
 const mealNeedsAnalysis = () => mealHasFreeInput() && (!mealDraft.analysis || mealDraft.stale);
 // Résultat : produits scannés et aliments analysés (ou valeurs du repas modifié) ; une saisie modifiée depuis
@@ -172,8 +173,8 @@ function renderMealResult() {
   const a = mealDraft.analysis,
     items = [...mealDraft.scanned, ...mealAiItems()],
     totals = sumNutrients(items);
-  $("#mealresult").hidden = !items.length && !a;
-  $("#mealsave").hidden = mealNeedsAnalysis() || !items.length;
+  $("#mealresult").hidden = mealAnalyzing || (!items.length && !a);
+  $("#mealsave").hidden = mealAnalyzing || mealNeedsAnalysis() || !items.length;
   $("#mealanalyze").hidden = !mealHasFreeInput() && !a;
   $("#mealanalyze").textContent = a ? "Relancer l’analyse" : "Analyser avec l’IA";
   if ($("#mealresult").hidden) return;
@@ -190,6 +191,7 @@ function renderMealResult() {
       : `<p class="meal-remarks">${esc(a?.remarks || "Aucun aliment reconnu.")}</p>`);
 }
 function mealInputChanged() {
+  mealDraft.revision++;
   if (mealDraft.analysis) mealDraft.stale = true;
   renderMealResult();
 }
@@ -207,6 +209,7 @@ function openMeal(meal) {
       ? {title: meal.title, items: others, confidence: meal.confidence, remarks: meal.remarks}
       : null,
     stale: false,
+    revision: 0,
   };
   $("#mealdialogtitle").textContent = meal ? "Modifier le repas" : "Nouveau repas";
   f.meal_date.max = today();
@@ -236,9 +239,8 @@ function openMeal(meal) {
 function addScannedItem(item) {
   mealDraft.scanned.push(item);
   // L’IA a été prévenue des produits déjà comptés : un nouveau produit rend son analyse périmée.
-  if (mealDraft.analysis && mealHasFreeInput()) mealDraft.stale = true;
   renderMealScanned();
-  renderMealResult();
+  mealInputChanged();
 }
 // Photo réduite sur le téléphone (1024 px au plus, JPEG) avant l’envoi à l’analyse.
 async function shrinkPhoto(file) {
@@ -295,17 +297,21 @@ $("#mealscanned").onclick = e => {
   if (!button) return;
   mealDraft.scanned.splice(Number(button.dataset.removeScanned), 1);
   renderMealScanned();
-  renderMealResult();
+  mealInputChanged();
 };
 $("#mealitems").oninput = mealInputChanged;
 $("#mealform").elements.note.oninput = mealInputChanged;
+$("#mealform").elements.description.oninput = mealInputChanged;
 $("#mealanalyze").onclick = async () => {
   if (mealAnalyzing) return;
   const f = $("#mealform").elements,
+    draft = mealDraft,
+    revision = draft.revision,
+    description = mealDescription(),
     items = mealItemsInput();
   $("#mealerror").textContent = "";
-  if (!mealDraft.photo && !items.length) {
-    $("#mealerror").textContent = "Ajoute une photo ou au moins un aliment à analyser.";
+  if (!description && !draft.photo && !items.length) {
+    $("#mealerror").textContent = "Décris le repas, ajoute une photo ou saisis un aliment.";
     return;
   }
   if (!navigator.onLine) {
@@ -324,22 +330,32 @@ $("#mealanalyze").onclick = async () => {
       "/meal-analysis",
       "POST",
       {
-        photo: mealDraft.photo || null,
+        photo: draft.photo || null,
+        description,
         items,
         note: f.note.value.trim(),
-        known: mealDraft.scanned.map(x => ({name: x.name, quantity: x.quantity})),
+        known: draft.scanned.map(x => ({name: x.name, quantity: x.quantity})),
       },
       MEAL_TIMEOUT
     );
-    mealDraft.analysis = d.analysis;
-    mealDraft.stale = false;
+    if (draft !== mealDraft) return;
+    if (revision !== draft.revision) {
+      $("#mealerror").textContent =
+        "La saisie a changé pendant l’analyse. Relance-la pour obtenir le nouveau résultat.";
+      return;
+    }
+    draft.analysis = d.analysis;
+    draft.stale = false;
     // Les aliments reconnus remplacent la saisie : on peut les corriger puis relancer l’analyse.
-    if (d.analysis.items.length) renderMealItems(d.analysis.items.map(x => ({name: x.name, quantity: x.quantity})));
+    if (d.analysis.items.length) {
+      renderMealItems(d.analysis.items.map(x => ({name: x.name, quantity: x.quantity})));
+      f.description.value = "";
+    }
     if (!f.title.value.trim()) f.title.value = d.analysis.title;
     $("#mealphoto").classList.remove("scanning");
     await aiWaitDone($("#mealprogress"), "Analyse terminée");
   } catch (x) {
-    $("#mealerror").textContent = x.offline ? OFFLINE_MESSAGE : x.message;
+    if (draft === mealDraft) $("#mealerror").textContent = x.offline ? OFFLINE_MESSAGE : x.message;
   } finally {
     mealAnalyzing = false;
     $("#mealanalyze").disabled = false;
@@ -354,7 +370,7 @@ $("#mealform").onsubmit = async e => {
     a = mealDraft.analysis,
     aiItems = mealAiItems(),
     items = [...mealDraft.scanned, ...aiItems];
-  if (mealNeedsAnalysis()) return;
+  if (mealAnalyzing || mealNeedsAnalysis()) return;
   if (!items.length) {
     $("#mealerror").textContent = "Aucun aliment : scanne un produit ou complète la saisie et lance l’analyse.";
     return;

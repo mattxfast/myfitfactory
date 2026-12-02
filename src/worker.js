@@ -4831,12 +4831,12 @@ async function api(r, e, p, ctx = null, apiUser = null) {
       return json({error: "Limite de " + MEAL_DAILY_LIMIT + " analyses par 24 h atteinte. Réessaie demain."}, 429);
     const out = await analyzeMeal(e, a, u.id);
     if (out.error) return json({error: out.error}, 502);
-    // Journal : aliments et précision saisis, sans la photo.
+    // Journal : description, aliments et précision saisis, sans la photo.
     await e.DB.prepare("INSERT INTO meal_analyses(id,user_id,request,result,prompt_version,model) VALUES(?,?,?,?,?,?)")
       .bind(
         uid(),
         u.id,
-        JSON.stringify({items: a.items, known: a.known, note: a.note, photo: !!a.photo}),
+        JSON.stringify({description: a.description, items: a.items, known: a.known, note: a.note, photo: !!a.photo}),
         JSON.stringify(out.raw),
         MEAL_PROMPT_VERSION,
         out.model

@@ -9,7 +9,7 @@ dire « fais l'idée 7 ».
 - Nouvelle idée : l'ajouter dans la bonne rubrique avec le **numéro suivant le plus grand existant**.
 - *En italique* : la décision de Matt quand il y en a une.
 
-Prochain numéro libre : **95**
+Prochain numéro libre : **96**
 
 ## Fiabilité et exploitation
 
@@ -30,6 +30,8 @@ Prochain numéro libre : **95**
 - [x] **91.** Optimiser l’ouverture de l’app. Mesurer sur mobile le délai avant de pouvoir ouvrir un WOD, au démarrage et au retour dans l’app. Afficher la semaine de Séances en priorité, réutiliser les données en cache et charger les autres données selon les besoins de l’écran. — fait le 01/12/2026, scénario vérifié sous Chromium avec un écran iPhone 13 simulé.
 
 ## Fonctionnalités
+
+- [x] **95.** Préremplir les aliments d’un repas à partir d’une description libre analysée par l’IA. — fait le 02/12/2026
 
 - [x] **9.** Graphiques de progression : séances par semaine, répartition par WOD et par mouvement, régularité. Page PR, rubrique Progression (depuis la semaine de la première séance enregistrée). — fait le 21/11/2026 (`8ec7539`)
 - [x] **10.** Score des WOD de la programmation (temps, tours, charge) avec historique personnel par WOD. — fait le 22/11/2026 (`920628b`)

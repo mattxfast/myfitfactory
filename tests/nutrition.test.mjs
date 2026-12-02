@@ -117,6 +117,24 @@ test("Alimentation : analyse d'un repas (photo et aliments)", async () => {
   assert.equal((await alice.get(`/meals?from=${today()}&to=${today()}`)).data.meals.length, 0, "rien d'enregistré");
 });
 
+test("Alimentation : une description seule préremplit les aliments", async () => {
+  for (const description of ["   ", "a".repeat(1001), ["Poulet"]]) {
+    assert.equal((await alice.post("/meal-analysis", {description})).status, 400);
+  }
+  const description = "Aujourd’hui j’ai mangé 150 g de poulet et du riz.";
+  const res = await alice.post("/meal-analysis", {description});
+  assert.equal(res.status, 200);
+  assert.deepEqual(
+    res.data.analysis.items.map(x => x.name),
+    ["Blanc de poulet", "Riz basmati cuit"]
+  );
+  const content = requests.at(-1).input[0].content;
+  assert.equal(content.length, 1, "aucune photo nécessaire");
+  assert.ok(content[0].text.includes(description));
+  assert.equal((await alice.get("/meal-analysis")).data.remaining, 48, "même quota que les photos");
+  assert.equal((await alice.get(`/meals?from=${today()}&to=${today()}`)).data.meals.length, 0);
+});
+
 test("Alimentation : repas enregistrés, modifiés, supprimés", async () => {
   const day = today(),
     items = [
