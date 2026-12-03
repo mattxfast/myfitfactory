@@ -310,6 +310,8 @@ Génération de WOD par IA (facultatif) : créer une clé d'API sur [platform.op
 npx wrangler secret put OPENAI_API_KEY
 ```
 
+Pour varier les Metcons, le modèle reçoit jusqu’à dix Metcons communs précédents. Pour un WOD personnel, il reçoit aussi jusqu’à dix combinaisons qu’il a récemment générées pour ce compte, y compris les brouillons générés puis abandonnés.
+
 Le modèle utilisé par défaut est `gpt-5-mini` ; pour en changer, ajouter `OPENAI_MODEL = "…"` dans la section `[vars]` de `wrangler.toml`. `OPENAI_API_URL` ne sert qu'aux tests (faux service local), comme `OFF_API_URL` pour Open Food Facts (aucune clé nécessaire). La même clé sert à l'analyse des repas (onglet Alimentation). Sans clé, la génération et l'analyse sont simplement indisponibles.
 
 Pour un autre environnement, configurez `ADMIN_EMAIL` avec l'adresse du compte administrateur de cet environnement. La variable n'est pas un secret. Les mots de passe, jetons et clés privées ne doivent jamais être enregistrés dans le dépôt.

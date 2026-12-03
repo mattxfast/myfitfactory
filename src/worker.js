@@ -1458,6 +1458,43 @@ async function monthlyReport(e, userId, month) {
     comment: saved?.comment || "",
   };
 }
+async function recentCommonMetcons(db, date, previous) {
+  const {results} = await db
+    .prepare(
+      "SELECT wod_date,title,blocks FROM common_wods WHERE status='ready' AND wod_date<? ORDER BY wod_date DESC LIMIT 10"
+    )
+    .bind(date)
+    .all();
+  return (previous?.blocks ? [previous, ...results.slice(0, 9)] : results).flatMap(row => {
+    const metcon = JSON.parse(row.blocks || "[]")
+      .filter(block => block.type === "metcon")
+      .flatMap(block => block.text.split("\n").filter(line => line.startsWith("• ")))
+      .join("\n");
+    return metcon ? [{label: frenchDate(row.wod_date) + " · " + row.title, metcon}] : [];
+  });
+}
+
+async function recentPersonalMetcons(db, userId) {
+  const {results} = await db
+    .prepare(
+      `SELECT result FROM ai_generations
+      WHERE user_id=? AND prompt_version GLOB 'wod-du-jour-v*'
+      AND EXISTS(SELECT 1 FROM json_each(result,'$.blocs') WHERE json_extract(value,'$.type')='metcon')
+      ORDER BY created_at DESC,rowid DESC LIMIT 10`
+    )
+    .bind(userId)
+    .all();
+  return results.flatMap(row => {
+    const wod = JSON.parse(row.result);
+    const metcon = wod.blocs
+      .filter(block => block.type === "metcon")
+      .flatMap(block => (block.mouvements || []).map(movement => movement.nom))
+      .filter(Boolean)
+      .join(" · ");
+    return metcon ? [{label: wod.titre, metcon}] : [];
+  });
+}
+
 // WOD aléatoire du jour : une seule génération par jour pour toute l'application, à partir de 5 h (heure de Paris), par
 // la tâche planifiée (ou par l'administrateur). La ligne est réservée (« pending ») avant l'appel à l'IA ; nouvel
 // essai 15 minutes après un échec.
@@ -1483,18 +1520,14 @@ async function ensureCommonWod(e, date, force = false) {
   }
   const [catalog, recent] = await Promise.all([
     e.DB.prepare("SELECT id,name FROM movement_catalog ORDER BY sort_order,name COLLATE NOCASE").all(),
-    e.DB.prepare(
-      "SELECT wod_date,title FROM common_wods WHERE status='ready' AND wod_date<? ORDER BY wod_date DESC LIMIT 10"
-    )
-      .bind(date)
-      .all(),
+    recentCommonMetcons(e.DB, date, row),
   ]);
   const out = await callOpenAICommon(
     e,
     buildCommonPrompt({
       dateLabel: frenchDate(date),
       catalog: catalog.results,
-      recent: recent.results.map(x => ({date: frenchDate(x.wod_date), title: x.title})),
+      recent,
     })
   );
   if (out.error) return out;
@@ -6038,27 +6071,31 @@ async function api(r, e, p, ctx = null, apiUser = null) {
       return json({error: "Limite de " + DAILY_WOD_LIMIT + " WOD du jour par 24 h atteinte. Réessaie demain."}, 429);
     const historyEnd = date < now ? date : now,
       historyStart = addDays(historyEnd, -13);
-    const [profile, records, catalog, done, recent, movementCounts] = await Promise.all([
-      e.DB.prepare("SELECT level,goals,equipment,constraints FROM ai_profiles WHERE user_id=?").bind(u.id).first(),
-      e.DB.prepare(AI_RECORDS_QUERY).bind(u.id).all(),
-      e.DB.prepare(MOVEMENT_CATALOG_QUERY).all(),
-      e.DB.prepare(
-        "SELECT s.session_date,COALESCE(bw.name,dw.title,CASE WHEN w.name='__AUTRES__' THEN 'Autres' ELSE w.name END) AS name,COALESCE(NULLIF(s.actual_comment,''),bw.content,dw.content,'') AS comment FROM training_sessions s JOIN program_wods w ON w.id=s.wod_id LEFT JOIN box_wods bw ON bw.id=s.box_wod_id LEFT JOIN daily_wods dw ON dw.id=s.daily_wod_id AND dw.user_id=s.user_id WHERE s.user_id=? AND s.session_date BETWEEN ? AND ? ORDER BY s.session_date LIMIT 20"
-      )
-        .bind(u.id, addDays(date, -14), date)
-        .all(),
-      e.DB.prepare(
-        "SELECT wod_date,title FROM daily_wods WHERE user_id=? AND wod_date BETWEEN ? AND ? ORDER BY wod_date LIMIT 14"
-      )
-        .bind(u.id, addDays(date, -14), date)
-        .all(),
-      e.DB.prepare(
-        `SELECT MIN(name) AS name,COUNT(DISTINCT session_id) AS n FROM (${SESSION_MOVEMENT_CHECKS_QUERY})
+    const [profile, records, catalog, done, recent, movementCounts, commonMetcons, personalMetcons] = await Promise.all(
+      [
+        e.DB.prepare("SELECT level,goals,equipment,constraints FROM ai_profiles WHERE user_id=?").bind(u.id).first(),
+        e.DB.prepare(AI_RECORDS_QUERY).bind(u.id).all(),
+        e.DB.prepare(MOVEMENT_CATALOG_QUERY).all(),
+        e.DB.prepare(
+          "SELECT s.session_date,COALESCE(bw.name,dw.title,CASE WHEN w.name='__AUTRES__' THEN 'Autres' ELSE w.name END) AS name,COALESCE(NULLIF(s.actual_comment,''),bw.content,dw.content,'') AS comment FROM training_sessions s JOIN program_wods w ON w.id=s.wod_id LEFT JOIN box_wods bw ON bw.id=s.box_wod_id LEFT JOIN daily_wods dw ON dw.id=s.daily_wod_id AND dw.user_id=s.user_id WHERE s.user_id=? AND s.session_date BETWEEN ? AND ? ORDER BY s.session_date LIMIT 20"
+        )
+          .bind(u.id, addDays(date, -14), date)
+          .all(),
+        e.DB.prepare(
+          "SELECT wod_date,title FROM daily_wods WHERE user_id=? AND wod_date BETWEEN ? AND ? ORDER BY wod_date LIMIT 14"
+        )
+          .bind(u.id, addDays(date, -14), date)
+          .all(),
+        e.DB.prepare(
+          `SELECT MIN(name) AS name,COUNT(DISTINCT session_id) AS n FROM (${SESSION_MOVEMENT_CHECKS_QUERY})
          GROUP BY LOWER(TRIM(name)) ORDER BY n DESC,name COLLATE NOCASE`
-      )
-        .bind(u.id, historyStart, historyEnd, u.id, historyStart, historyEnd)
-        .all(),
-    ]);
+        )
+          .bind(u.id, historyStart, historyEnd, u.id, historyStart, historyEnd)
+          .all(),
+        recentCommonMetcons(e.DB, addDays(historyEnd, 1)),
+        recentPersonalMetcons(e.DB, u.id),
+      ]
+    );
     const prompt = buildDailyPrompt({
       profile,
       options,
@@ -6068,6 +6105,8 @@ async function api(r, e, p, ctx = null, apiUser = null) {
       sessions: done.results.map(x => ({date: frenchDate(x.session_date), name: x.name, comment: x.comment})),
       recent: recent.results.map(x => ({date: frenchDate(x.wod_date), title: x.title})),
       movementCounts: movementCounts.results,
+      commonMetcons,
+      personalMetcons,
     });
     const out = await callOpenAIDaily(e, prompt, u.id);
     if (out.error) return json({error: out.error}, 502);

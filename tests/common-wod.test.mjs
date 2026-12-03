@@ -139,3 +139,10 @@ test("WOD commun : désabonnement, accès aux séances déjà enregistrées", as
   assert.equal(history.find(s => s.common_wod_id === wodId)?.score_value, 700);
   assert.ok((await bob.get("/common-wod")).data.wod, "chacun son réglage");
 });
+
+test("WOD commun : la régénération reçoit les mouvements du Metcon précédent", async () => {
+  const res = await admin.post("/admin/common-wod", {regenerate: true});
+  assert.equal(res.status, 200);
+  assert.match(calls.at(-1).input, /Metcons communs récents[\s\S]*50 Thruster/);
+  assert.doesNotMatch(calls.at(-1).input, /Goblet squat 16 kg|Mobilité/);
+});

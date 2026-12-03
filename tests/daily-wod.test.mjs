@@ -42,18 +42,19 @@ before(async () => {
     req.on("end", () => {
       const call = JSON.parse(raw);
       requests.push(call);
-      const wod = call.input.includes("Force : oui")
-        ? {
-            ...FAKE_WOD,
-            blocs: [
-              ...FAKE_WOD.blocs,
-              {
-                type: "force",
-                mouvements: [{nom: "Back squat", reps: "5 x 5", charge: "80 %", scaling: "Plus léger"}],
-              },
-            ],
-          }
-        : FAKE_WOD;
+      let wod = FAKE_WOD;
+      if (call.text.format.name === "wod_commun") wod = {...FAKE_WOD, score_type: "reps"};
+      else if (call.input.includes("Force : oui"))
+        wod = {
+          ...FAKE_WOD,
+          blocs: [
+            ...FAKE_WOD.blocs,
+            {
+              type: "force",
+              mouvements: [{nom: "Back squat", reps: "5 x 5", charge: "80 %", scaling: "Plus léger"}],
+            },
+          ],
+        };
       res.setHeader("content-type", "application/json");
       res.end(
         JSON.stringify({
@@ -103,6 +104,25 @@ test("WOD du jour : contrôles de saisie", async () => {
   assert.equal((await alice.post("/daily-wods", request({energy: "excellent"}))).status, 400);
   assert.equal((await alice.post("/daily-wods", request({blocks: {}}))).status, 400);
   assert.equal(requests.length, 0, "aucun appel au service d'IA pour une demande refusée");
+});
+
+test("WOD du jour : les Metcons des brouillons abandonnés restent propres au compte", async () => {
+  const draftRequest = request({draft: true, wod_date: addDays(today(), 1)});
+  assert.equal((await admin.post("/daily-wods", draftRequest)).status, 200);
+  assert.equal((await bob.post("/daily-wods", draftRequest)).status, 200);
+  assert.match(requests.at(-1).input, /Metcons personnels générés récemment\nAucun\./);
+  assert.equal((await admin.post("/daily-wods", draftRequest)).status, 200);
+  assert.match(
+    requests.at(-1).input,
+    /Metcons personnels générés récemment\n- .*back squat · Burpee avec saut latéral/
+  );
+});
+
+test("WOD du jour : le Metcon commun déjà publié le même jour figure dans le contexte", async () => {
+  assert.equal((await admin.post("/admin/common-wod")).status, 200);
+  assert.equal((await bob.post("/daily-wods", request({draft: true}))).status, 200);
+  const commonSection = requests.at(-1).input.split("## Metcons personnels générés récemment")[0];
+  assert.match(commonSection, /Metcons communs récents[\s\S]*Burpee avec saut latéral/);
 });
 
 let dailyId;

@@ -29,6 +29,7 @@ const WRITING_RULES = `- Rédaction : dans chaque bloc, "description" tient en u
 - "format" est court : « AMRAP 12 min », « EMOM 10 min », « For Time », « 5 x 3 », « 21-15-9 »… ou null.
 - Pour chaque mouvement : "reps" (ex. « 5 », « 3 x 5 », « 200 m ») et "charge" (ex. « 75 % 1RM », « 43/30 kg ») courts ; "scaling" seulement si utile, en quelques mots.`;
 const METCON_MOVEMENT_RULE = `- Pour le metcon, puise dans l'ensemble des mouvements du fitness et du CrossFit, y compris hors catalogue. Choisis selon l'objectif du bloc, le niveau, le matériel et les contraintes. Si un mouvement retenu figure au catalogue, reprends son nom exact.`;
+const METCON_VARIETY_RULE = `- Compare les mouvements du metcon proposé aux metcons récents listés. Évite de reprendre la même combinaison, même en changeant le titre, le format, les répétitions ou l'ordre. Varie aussi les associations très proches lorsque le matériel, le niveau et la demande le permettent.`;
 const CATALOG_HEADING = "Catalogue des mouvements (référence de noms pour le metcon)";
 function catalogMovementLabel(movement) {
   const category = MOVEMENT_CATEGORIES[movementCategory(movement)];
@@ -323,7 +324,7 @@ export async function callOpenAI(env, prompt, userId) {
 }
 
 // ----- WOD du jour (page Séances) : un entraînement hors programme, généré pour aujourd'hui ou demain -----
-export const DAILY_PROMPT_VERSION = "wod-du-jour-v6";
+export const DAILY_PROMPT_VERSION = "wod-du-jour-v7";
 export const DAILY_WOD_LIMIT = 10; // WOD du jour par utilisateur et par 24 h (en plus de la limite générale)
 export const DAILY_PLACES = {
   box: "En box (matériel CrossFit complet)",
@@ -363,6 +364,7 @@ Règles :
 - Si aucun choix de blocs n'est indiqué, commence par un échauffement court, programme un metcon et ajoute de la force, de la technique ou un finisher si la durée le permet.
 - Choisis le format du metcon (AMRAP, EMOM, For Time, Tabata, intervalles…) en variant par rapport aux séances récentes.
 ${METCON_MOVEMENT_RULE}
+${METCON_VARIETY_RULE}
 - Si la forme du jour est indiquée, adapte le volume et l'intensité : séance plus légère et plus technique si l'athlète est fatigué.
 - Respecte le matériel du profil et toute précision sur le lieu ou le matériel dans la demande.
 - Pour les autres blocs, utilise de préférence les noms de mouvements du catalogue fourni, à l'identique.
@@ -374,6 +376,13 @@ ${METCON_MOVEMENT_RULE}
 - Pour chaque bloc, indique le format s'il apporte une information (par exemple « AMRAP 15 min »). Mets toutes les prescriptions dans les mouvements : nom, séries et répétitions ou durée/distance, charge si pertinente. Évite de répéter le format dans chaque mouvement.
 - Laisse "description" vide et mets "scaling", "objectif_score" et "notes_coach" à null.
 - Rédige en français.`;
+
+function metconHistoryLines(heading, entries) {
+  return [
+    "## " + heading,
+    ...(entries.length ? entries.map(({label, metcon}) => `- ${text(label, 150)} : ${text(metcon, 500)}`) : ["Aucun."]),
+  ];
+}
 
 export function buildDailyPrompt(c) {
   const p = c.profile || {},
@@ -399,6 +408,10 @@ export function buildDailyPrompt(c) {
     "",
     "## WOD du jour déjà proposés récemment",
     ...(c.recent.length ? c.recent.map(x => `- ${x.date} · ${x.title}`) : ["Aucun."]),
+    "",
+    ...metconHistoryLines("Metcons communs récents", c.commonMetcons),
+    "",
+    ...metconHistoryLines("Metcons personnels générés récemment", c.personalMetcons),
     "",
     "## WOD demandé",
     "Date : " + c.dateLabel,
@@ -604,7 +617,7 @@ export function wodToText(wod, max = 2000, withTitle = true) {
 // ----- WOD commun du jour : un seul WOD par jour pour toute l'application, généré par la tâche planifiée -----
 // Aucune donnée personnelle dans la demande : un athlète « type » en box, avec une version adaptée (débutant ou peu de
 // matériel) dans le champ "scaling" de chaque mouvement, et le type de score du metcon pour le classement.
-export const COMMON_PROMPT_VERSION = "wod-commun-v2";
+export const COMMON_PROMPT_VERSION = "wod-commun-v3";
 export const COMMON_SCORE_TYPES = ["time", "reps", "load", "none"];
 const COMMON_SYSTEM = `Tu es un coach CrossFit. Tu écris le WOD commun du jour : le même entraînement pour tous les inscrits d'une application, qui pourront comparer leur score.
 
@@ -614,6 +627,7 @@ Règles :
 - "score_type" : "time" pour un For Time, "reps" pour un AMRAP (tours et répétitions comptés en répétitions), "load" pour une charge maximale, "none" s'il n'y a pas de score.
 - Varie les formats et les mouvements par rapport aux WOD communs récents.
 ${METCON_MOVEMENT_RULE}
+${METCON_VARIETY_RULE}
 - Pour les autres blocs, utilise de préférence les noms de mouvements du catalogue fourni, à l'identique.
 - Charges en kg (homme/femme, ex. « 43/30 kg »), distances en mètres.
 - Laisse "description" court (une phrase) ; mets "notes_coach" à null.
@@ -629,10 +643,8 @@ export function buildCommonPrompt({dateLabel, catalog, recent}) {
   return [
     "Date : " + dateLabel,
     CATALOG_HEADING + " : " + catalog.map(m => m.name).join(", "),
-    recent.length ? "WOD communs récents : " + recent.map(x => x.date + " — " + x.title).join(" ; ") : "",
-  ]
-    .filter(Boolean)
-    .join("\n");
+    ...metconHistoryLines("Metcons communs récents", recent),
+  ].join("\n");
 }
 export async function callOpenAICommon(env, prompt) {
   const out = await openAIJson(env, {
