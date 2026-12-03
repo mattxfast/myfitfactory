@@ -187,7 +187,7 @@ Chaque catégorie qui contient des mouvements au catalogue a un bandeau repliabl
 - Création de compte et connexion par e-mail et mot de passe.
 - Protection contre les essais de mots de passe : après 5 échecs en 15 minutes pour un même e-mail (ou 60 depuis une même adresse IP, une box entière partageant souvent la même adresse via son Wi-Fi), la connexion est refusée avec le délai d'attente restant. Une connexion réussie remet le compteur de l'e-mail à zéro ; la tâche quotidienne purge les tentatives de plus de 24 h.
 - Écran de connexion : le curseur est placé d'office dans le champ e-mail (ou le mot de passe si l'e-mail est déjà rempli), y compris après une déconnexion ou un changement d'onglet.
-- Mot de passe oublié : lien « Mot de passe oublié ? » sur la page de connexion. La réponse est identique que l'adresse soit inscrite ou non ; 3 demandes par heure et par adresse e-mail (30 par adresse IP). Le lien (valable 30 minutes, utilisable une seule fois, seule son empreinte est gardée en base) ouvre le formulaire « Nouveau mot de passe », connecte directement et ferme les sessions des autres appareils. Envoi par e-mail si un service est configuré (voir Configuration) ; sinon le lien est écrit dans les logs du Worker, et l'administrateur peut générer un lien pour n'importe quel compte (bouton 🔑 dans la liste des utilisateurs).
+- Mot de passe oublié : lien « Mot de passe oublié ? » sur la page de connexion. La réponse est identique que l'adresse soit inscrite ou non ; 3 demandes par heure et par adresse e-mail (30 par adresse IP). Le lien (valable 30 minutes, utilisable une seule fois, seule son empreinte est gardée en base) ouvre le formulaire « Nouveau mot de passe », connecte directement et ferme les sessions des autres appareils. Envoi par e-mail si Resend est configuré (voir Configuration). L’administrateur peut générer un lien pour un compte depuis le bouton 🔑 dans la liste des utilisateurs.
 - Modification du prénom et du nom.
 - Administration réservée aux administrateurs : le compte défini par `ADMIN_EMAIL` (administrateur principal, qui ne peut être ni rétrogradé ni désactivé) et les comptes qu'un administrateur a nommés (bouton bouclier dans la liste des utilisateurs). Un administrateur ne peut pas retirer ses propres droits.
 - L’icône du gestionnaire devient rouge quand une adhésion attend dans l’une de ses box. Dans son espace, une pastille rouge s’affiche sur l’onglet **Membres** jusqu’au traitement de la dernière demande. La roue crantée de l’administrateur signale les demandes de gestionnaire ou de coach. Les raccourcis du haut prennent la couleur du thème dans leur espace et redeviennent rouges à la sortie si une demande attend toujours (`GET /api/boxes` renvoie `pending.members`, `pending.managers` et `pending.coaches`).
@@ -296,13 +296,13 @@ Le Worker consulte `app_migrations` et n'exécute que les versions qui ne sont p
 
 Les polices (DM Sans, Manrope et Saira pour le nom de l'application, sous-ensemble latin, licence OFL) sont hébergées dans `public/fonts/` et la bibliothèque Excel (SheetJS 0.18.5, Apache-2.0) et le lecteur de codes-barres (zxing-wasm 3.1.7, MIT, avec zxing-cpp sous Apache-2.0) dans `public/vendor/` : l'application ne charge aucune ressource externe.
 
-Envoi des e-mails « mot de passe oublié » (facultatif) via [Resend](https://resend.com) : créer une clé d'API, puis
+Envoi des e-mails « mot de passe oublié » via [Resend](https://resend.com) : vérifier le domaine d’envoi dans Resend, créer une clé autorisée à envoyer des e-mails depuis ce domaine, puis l’ajouter au Worker de production comme secret :
 
 ```bash
 npx wrangler secret put RESEND_API_KEY
 ```
 
-et ajouter dans `wrangler.toml`, section `[vars]`, l'expéditeur : `MAIL_FROM = "FitFactory <adresse@domaine-verifie>"` (sans domaine vérifié, Resend n'autorise que `onboarding@resend.dev` vers l'adresse du compte Resend). Sans cette configuration, le lien est écrit dans les logs du Worker.
+Renseigner l’expéditeur dans `wrangler.toml`, sous `[vars]` (`MAIL_FROM = "myFitFactory <adresse@domaine-verifie>"`), puis déployer et vérifier la réception sur une boîte de test. L’adresse de l’application peut rester sur `workers.dev` si le domaine d’envoi est vérifié séparément. Les journaux du Worker indiquent uniquement le type d’échec et, si Resend répond, le statut HTTP. En attendant l’activation, l’administrateur peut générer un lien ponctuel depuis la liste des utilisateurs.
 
 Génération de WOD par IA (facultatif) : créer une clé d'API sur [platform.openai.com](https://platform.openai.com) (crédit prépayé), puis
 

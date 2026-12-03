@@ -15,7 +15,7 @@ Prochain numéro libre : **106**
 
 - [ ] **1.** Sauvegardes automatiques de la base D1 (copie hebdomadaire dans R2, en plus du Time Travel de 30 jours). *Reporté à plus tard.*
 - [x] **2.** Supprimer l'ancien Worker `fitfactory` (page « déménagé ») et l'ancienne base D1 `fitfactory`. *Après validation de Matt.* — fait le 19/11/2026
-- [ ] **3.** Finaliser l’envoi des e-mails de réinitialisation en production. Le Worker prend en charge Resend. Choisir le fournisseur et un expéditeur vérifié. Brevo reste une option étudiée. Retirer le lien de secours des logs du Worker en production. *Reporté en attendant la configuration de l’envoi (voir aussi le point 6).*
+- [ ] **3.** Finaliser l’envoi des e-mails de réinitialisation en production. Resend retenu. Lien de secours retiré des logs le 03/12/2026 (commit « Sécuriser l’envoi des liens de réinitialisation via Resend »). Reste à configurer la clé et un expéditeur sur un domaine vérifié, puis à confirmer la réception en production.
 
 ## Déploiement
 

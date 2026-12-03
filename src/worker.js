@@ -1787,8 +1787,7 @@ async function notifyCoachInvites(e, coach, programId) {
   }
 }
 // Mot de passe oublié : lien à usage unique valable 30 minutes (seule l'empreinte du jeton est gardée en base).
-// Envoi par e-mail via Resend si RESEND_API_KEY et MAIL_FROM sont configurés ; sinon le lien est écrit dans les logs
-// du Worker (visibles du seul propriétaire du compte Cloudflare) et l'administrateur peut aussi le générer.
+// Envoi par Resend si le service est configuré. L'administrateur peut aussi générer un lien manuellement.
 const RESET_MINUTES = 30;
 async function createResetLink(e, userId, origin) {
   const token = b64(crypto.getRandomValues(new Uint8Array(32)));
@@ -1797,19 +1796,20 @@ async function createResetLink(e, userId, origin) {
     .run();
   return origin + "/?reset=" + encodeURIComponent(token);
 }
-async function sendResetEmail(e, to, link) {
-  if (!e.RESEND_API_KEY || !e.MAIL_FROM) {
-    console.log("myFitFactory réinitialisation (aucun service d’e-mail configuré)", {email: to, lien: link});
-    return false;
+async function sendResetEmail(e, to, userId, origin) {
+  try {
+    const link = await createResetLink(e, userId, origin);
+    const text = `Bonjour,\n\nPour choisir un nouveau mot de passe myFitFactory, ouvre ce lien (valable ${RESET_MINUTES} minutes, utilisable une seule fois) :\n${link}\n\nSi tu n’es pas à l’origine de cette demande, ignore simplement ce message.`;
+    const res = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {Authorization: "Bearer " + e.RESEND_API_KEY, "content-type": "application/json"},
+      body: JSON.stringify({from: e.MAIL_FROM, to, subject: "Réinitialiser ton mot de passe myFitFactory", text}),
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!res.ok) console.error("myFitFactory : envoi de réinitialisation refusé", {status: res.status});
+  } catch {
+    console.error("myFitFactory : préparation ou envoi de réinitialisation indisponible");
   }
-  const text = `Bonjour,\n\nPour choisir un nouveau mot de passe myFitFactory, ouvre ce lien (valable ${RESET_MINUTES} minutes, utilisable une seule fois) :\n${link}\n\nSi tu n’es pas à l’origine de cette demande, ignore simplement ce message.`;
-  const res = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: {Authorization: "Bearer " + e.RESEND_API_KEY, "content-type": "application/json"},
-    body: JSON.stringify({from: e.MAIL_FROM, to, subject: "Réinitialiser ton mot de passe myFitFactory", text}),
-  });
-  if (!res.ok) console.error("myFitFactory e-mail", {status: res.status});
-  return res.ok;
 }
 // Identifiant généré par le téléphone (mode hors ligne) : rend la création rejouable sans doublon.
 const clientId = v =>
@@ -3957,8 +3957,14 @@ async function api(r, e, p, ctx = null, apiUser = null) {
         e.DB.prepare("INSERT INTO login_attempts(attempt_key,attempted_at) VALUES(?,?)").bind("reset:" + email, now),
         e.DB.prepare("INSERT INTO login_attempts(attempt_key,attempted_at) VALUES(?,?)").bind("reset-ip:" + ip, now),
       ]);
-      const account = await e.DB.prepare("SELECT id FROM users WHERE email=? AND is_active=1").bind(email).first();
-      if (account) await sendResetEmail(e, email, await createResetLink(e, account.id, new URL(r.url).origin));
+      if (e.RESEND_API_KEY?.trim() && e.MAIL_FROM?.trim()) {
+        const account = await e.DB.prepare("SELECT id FROM users WHERE email=? AND is_active=1").bind(email).first();
+        if (account) {
+          const delivery = sendResetEmail(e, email, account.id, new URL(r.url).origin);
+          if (ctx?.waitUntil) ctx.waitUntil(delivery);
+          else await delivery;
+        }
+      }
     }
     return json({ok: true});
   }
