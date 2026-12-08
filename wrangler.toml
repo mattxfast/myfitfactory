@@ -14,8 +14,8 @@ database_name = "myfitfactory"
 database_id = "5bcfe6d5-4fcb-415d-ad63-b36aa7d63aeb"
 migrations_dir = "migrations"
 
-[vars]
-ADMIN_EMAIL = "mattxfast@gmail.com"
+[secrets]
+required = ["ADMIN_EMAIL"]
 
 [observability]
 enabled = true
