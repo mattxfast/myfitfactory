@@ -1,5 +1,4 @@
-# Vérifications automatiques à chaque push (et pull request) sur main : les mêmes contrôles qu'AGENTS.md.
-# Un échec n'empêche pas le déploiement Cloudflare (Workers Builds), mais il est signalé sur le commit dans GitHub.
+# Les vérifications GitHub s'exécutent indépendamment de Cloudflare Workers Builds.
 name: Vérifications
 
 on:
@@ -12,24 +11,21 @@ jobs:
   verifications:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      WRANGLER_SEND_METRICS: "false"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
+      - run: npm ci
       - name: Syntaxe des scripts du navigateur
         run: for f in public/js/*.js public/offline.js public/sw.js; do node --check "$f"; done
       - name: Syntaxe du Worker
-        run: cp src/worker.js /tmp/worker.mjs && node --check /tmp/worker.mjs
-      - name: Formatage (Prettier)
-        run: npx -y prettier@3.3.3 --check src public tests
-      # Téléchargement unique de wrangler : les fichiers de test, lancés en parallèle, le téléchargeraient sinon en même
-      # temps sur une machine neuve (l'un des téléchargements échoue alors).
-      - name: Préparer wrangler
-        run: npx -y wrangler@4 --version
-        env:
-          WRANGLER_SEND_METRICS: "false"
-      - name: Tests d'intégration
-        run: node --test tests/*.test.mjs
-        env:
-          WRANGLER_SEND_METRICS: "false"
+        run: node --input-type=module --check < src/worker.js
+      - run: npm run format:check
+      - run: npm run lint
+      - run: npm run vendor:check
+      - name: Tests et couverture des modules chargés par Node
+        run: npm run test:coverage

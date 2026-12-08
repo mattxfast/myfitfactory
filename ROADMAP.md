@@ -20,7 +20,7 @@ Prochain numéro libre : **107**
 ## Déploiement
 
 - [ ] **4.** Branche `dev` déployée sur une adresse de test, pour valider avant la production. *Prévu plus tard.*
-- [x] **5.** Contrôle automatique sur GitHub (GitHub Action : `node --check`, Prettier, tests) à chaque push. — fait le 19/11/2026 (`.github/workflows/verifications.yml`)
+- [x] **5.** Contrôle automatique sur GitHub (GitHub Action : `node --check`, Prettier, tests) à chaque push. — fait le 19/11/2026 (`.github/workflows/verifications.yml`). ESLint, vérification des bibliothèques embarquées et rapport de couverture Node ajoutés le 09/12/2026 (commit « Épingler les outils et renforcer les vérifications CI »).
 - [ ] **6.** Nom de domaine propre (par exemple `myfitfactory.fr`) au lieu de `workers.dev`.
 
 ## Code
