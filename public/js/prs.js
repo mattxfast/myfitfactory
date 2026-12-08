@@ -221,7 +221,7 @@ async function loadFitness() {
   }
   renderPrs();
 }
-// Radar : un axe par pilier (0 au centre, 100 au bord) ; un pilier à compléter compte pour 0.
+// Radar : un axe par pilier renseigné (0 au centre, 100 au bord).
 function fitnessRadar(pillars) {
   const n = pillars.length,
     R = 78,
@@ -252,29 +252,28 @@ function fitnessRadar(pillars) {
         return `<text class="fitness-radar-label" x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="middle" dominant-baseline="middle">${esc(p.label)}</text>`;
       })
       .join("");
-  return `<svg class="fitness-radar" viewBox="-150 -104 300 212" role="img" aria-label="Radar des 8 piliers du score de forme">${grid}${axes}<polygon class="fitness-radar-value" points="${poly(pillars.map(p => p.score ?? 0))}"/>${labels}</svg>`;
+  return `<svg class="fitness-radar" viewBox="-150 -104 300 212" role="img" aria-label="Radar des piliers renseignés">${grid}${axes}<polygon class="fitness-radar-value" points="${poly(pillars.map(p => p.score))}"/>${labels}</svg>`;
 }
 function renderFitness() {
   const d = fitnessData,
     key = "records:fitness",
     collapsed = !!window.cfPrCategorySections[key];
   if (!d) return "";
-  // Aucune donnée encore (tous les piliers à 0 ou à compléter) : un message à la place du radar vide.
-  const empty = d.pillars.every(p => !p.score),
+  const known = d.pillars.filter(p => p.score != null),
     total = d.score === null ? "—" : d.score,
-    pillars = d.pillars
+    pillars = known
       .map(
         p =>
-          `<div class="fitness-pillar ${p.score === null ? "missing" : ""}"><div class="fitness-pillar-head"><b>${esc(p.label)}</b><span>${p.score === null ? "à compléter" : p.score}</span></div><div class="fitness-bar"><span style="width:${p.score ?? 0}%"></span></div><small>${esc(p.score === null ? p.hint || "" : p.detail || "")}</small></div>`
+          `<div class="fitness-pillar"><div class="fitness-pillar-head"><b>${esc(p.label)}</b><span>${p.score}</span></div><div class="fitness-bar"><span style="width:${p.score}%"></span></div><small>${esc(p.detail || "")}</small></div>`
       )
       .join(""),
     missing = d.profile_missing?.length
       ? `<div class="fitness-profile"><span>Pour un score juste, complète ton profil : ${esc(d.profile_missing.join(", "))}.</span><button type="button" class="smallbtn" data-fitness-profile>Compléter</button></div>`
       : "";
   return `<section class="admin-group pr-category-group fitness-group ${collapsed ? "collapsed" : ""}" data-pr-category="${key}"><div class="admin-group-title" role="button" tabindex="0" data-toggle-pr-category="${key}" aria-expanded="${!collapsed}"><span class="admin-collapse-indicator">${collapsed ? "＋" : "−"}</span><span>SCORE DE FORME</span><span class="fitness-total">${total}<small>/100</small></span></div><div class="admin-group-body"><div class="pr-category-body"><div class="fitness-panel card">${
-    empty
+    !known.length
       ? `<p class="fitness-empty">Ton score se construit avec tes séances et tes PR : enregistre ta première séance pour le voir apparaître.</p>${missing}`
-      : `<div class="fitness-summary">${fitnessRadar(d.pillars)}<div class="fitness-headline"><strong>${total}<small>/100</small></strong><span class="fitness-level">${esc(d.level || "Score à construire")}</span><p>${d.complete ? "Calculé sur tes 8 piliers." : "Calculé sur les piliers renseignés ; les autres sont à compléter."}</p></div></div>${missing}<details class="fitness-details" ${window.cfFitnessDetailOpen ? "open" : ""}><summary>Détail des 8 piliers</summary><div class="fitness-pillars">${pillars}</div></details>`
+      : `<div class="fitness-summary">${known.length >= 3 ? fitnessRadar(known) : ""}<div class="fitness-headline"><strong>${total}<small>/100</small></strong><span class="fitness-level">${esc(d.level || "Score à construire")}</span><p>${d.score === null ? "Deux piliers renseignés sont nécessaires pour calculer le score." : `Calculé sur ${known.length} piliers renseignés.`}</p></div></div>${missing}<details class="fitness-details" ${window.cfFitnessDetailOpen ? "open" : ""}><summary>Détail du score</summary><div class="fitness-pillars">${pillars}</div></details>`
   }<p class="fitness-note">Score personnel, visible de toi seul. <button type="button" class="fitness-how" data-fitness-how>Comment est-il calculé ?</button></p></div></div></div></section>`;
 }
 const FITNESS_TABS = [

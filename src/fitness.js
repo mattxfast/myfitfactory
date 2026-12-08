@@ -138,7 +138,7 @@ export function computeFitness(d) {
       weeks = new Set(dates.map(x => Math.floor(days(today, x) / 7))),
       perWeek = dates.length / 8;
     pillars.regularite = {
-      score: round(80 * Math.min(1, perWeek / 4) + (20 * weeks.size) / 8),
+      score: dates.length ? round(80 * Math.min(1, perWeek / 4) + (20 * weeks.size) / 8) : null,
       detail: `${fr(perWeek)} séance${perWeek >= 2 ? "s" : ""} par semaine en moyenne, ${weeks.size} semaine${weeks.size > 1 ? "s" : ""} active${weeks.size > 1 ? "s" : ""} sur 8`,
     };
   }
@@ -262,7 +262,9 @@ export function computeFitness(d) {
       names = new Set((d.movementNames || []).map(movementKey).filter(Boolean)),
       families = new Set([...names].map(k => familyOf.get(k)).filter(f => f && available.has(f)));
     pillars.polyvalence = {
-      score: round(70 * Math.min(1, names.size / 12) + (available.size ? (30 * families.size) / available.size : 0)),
+      score: names.size
+        ? round(70 * Math.min(1, names.size / 12) + (available.size ? (30 * families.size) / available.size : 0))
+        : null,
       detail: `${names.size} mouvement${names.size > 1 ? "s" : ""} différent${names.size > 1 ? "s" : ""} travaillé${names.size > 1 ? "s" : ""} sur 8 semaines, ${families.size} famille${families.size > 1 ? "s" : ""} sur ${available.size}`,
     };
   }

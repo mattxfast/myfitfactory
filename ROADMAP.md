@@ -35,7 +35,7 @@ Prochain numéro libre : **107**
 
 - [x] **99.** Intégrer les repas au bilan mensuel : suivi des saisies, apports moyens et répartition hebdomadaire. — fait le 02/12/2026 (`68d145a`).
 - [ ] **100.** Rapprocher alimentation et entraînement dans le bilan. Comparer les jours avec et sans séance enregistrée, en affichant la couverture de saisie par groupe. Pour les performances, comparer des répétitions du même WOD et de la même catégorie, avec le nombre d’observations et la période d’apports retenue.
-- [ ] **101.** Revoir le pilier Conditionnement du score de forme. Étudier une mesure basée sur les performances propres de l’athlète et traiter les données manquantes avant de changer la note. Évaluer les données du CrossFit Open comme références possibles. *Règle de calcul à décider.*
+- [ ] **101.** Calculer le pilier Conditionnement à partir des benchmarks personnels et de scores de référence publiés pour le même protocole. Masquer les piliers sans données dans le radar et le détail. Vérifier les sources et les variantes comparables avant de remplacer le calcul actuel.
 - [x] **95.** Préremplir les aliments d’un repas à partir d’une description libre analysée par l’IA. — fait le 02/12/2026 (`978ead9`)
 - [x] **96.** Ajouter un rappel repas configurable, indépendant du rappel WOD, à 21 h par défaut si aucun repas n’a été enregistré aujourd’hui. — fait le 02/12/2026 (`fea3a5e`)
 - [x] **97.** Harmoniser la fenêtre de saisie d’un repas avec les formulaires en blocs et regrouper les trois modes d’ajout. — fait le 02/12/2026 (`7b1373e`)

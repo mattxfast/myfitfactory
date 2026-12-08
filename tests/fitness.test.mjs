@@ -95,7 +95,9 @@ test("forme : piliers à compléter sans poids de corps ni données", () => {
   assert.equal(p.force.score, null);
   assert.match(p.force.hint, /poids de corps/);
   assert.equal(p.conditionnement.score, null);
-  assert.equal(p.regularite.score, 0);
+  assert.equal(p.regularite.score, null);
+  assert.equal(p.polyvalence.score, null);
+  assert.equal(r.score, null);
   assert.deepEqual(r.profile_missing, ["poids de corps", "sexe", "date de naissance"]);
   assert.equal(r.complete, false);
 });
