@@ -10,6 +10,8 @@ const MEAL_TIMEOUT = 100000,
   MEAL_CONFIDENCE = {faible: "Estimation approximative", moyenne: "Estimation moyenne", bonne: "Estimation fiable"};
 let nutritionDay = null,
   meals = [],
+  nutritionEnergy = null,
+  nutritionRequest = 0,
   mealExpanded = new Set(),
   mealDraft;
 
@@ -28,18 +30,23 @@ const nowTime = () => {
 
 async function loadNutrition() {
   if (!nutritionDay) nutritionDay = today();
-  const day = nutritionDay;
+  const day = nutritionDay,
+    request = ++nutritionRequest,
+    userId = user?.id;
+  let data;
   try {
-    const d = await api("/meals?from=" + addDays(day, -6) + "&to=" + day);
-    if (day !== nutritionDay) return;
-    meals = d.meals;
+    data = await api("/meals?from=" + addDays(day, -6) + "&to=" + day);
   } catch (e) {
-    toast(e.message);
+    if (request === nutritionRequest && userId === user?.id) toast(e.message);
   }
+  if (request !== nutritionRequest || userId !== user?.id) return;
+  meals = data?.meals || [];
+  nutritionEnergy = data?.energy || null;
   renderNutrition();
 }
 function changeNutritionDay(day) {
   if (!day) return;
+  nutritionEnergy = null;
   nutritionDay = day > today() ? today() : day;
   loadNutrition();
 }
@@ -58,11 +65,41 @@ function novaLine(dayMeals, t) {
   const share = (items.filter(x => x.nova === 4).reduce((s, x) => s + (Number(x.kcal) || 0), 0) / t.kcal) * 100;
   return `<p class="nutrition-nova"><span class="nova nova-4">NOVA 4</span><span>Ultra-transformés : <b>${Math.round(share)} %</b> des calories du jour<small>calculé sur les produits scannés</small></span></p>`;
 }
+function nutritionEnergySummary(intake, hasMeals, energy) {
+  const stat = (label, value) => `<div><span>${label}</span><strong>${value}</strong></div>`;
+  const kcal = value => kcalText(value) + " kcal";
+  const consumed = stat("Apports saisis", hasMeals ? kcal(intake) : "—");
+  if (energy?.status !== "estimated") {
+    const hint =
+      energy?.status === "profile_incomplete"
+        ? 'Renseigne ton poids, ta taille, ta date de naissance et ton sexe pour estimer ta dépense. <button type="button" class="smallbtn" id="nutritionprofile">Mon profil</button>'
+        : energy?.status === "under_18"
+          ? "L’estimation de la dépense est disponible à partir de 18 ans."
+          : "Dépense estimée indisponible.";
+    return `<div class="nutrition-energy">${consumed}</div><p class="hint">${hint}</p>`;
+  }
+
+  const delta = Math.round(intake) - energy.total_kcal,
+    balance =
+      hasMeals && !energy.missing_duration ? (delta > 0 ? "+" : delta < 0 ? "−" : "") + kcal(Math.abs(delta)) : "—";
+  const details = [
+    `Métabolisme de repos ${kcal(energy.resting_kcal)}`,
+    `activité hors entraînement ${kcal(energy.baseline_kcal - energy.resting_kcal)}`,
+    `séances enregistrées ${kcal(energy.training_kcal)}`,
+  ];
+  const notes = [];
+  if (!energy.sessions) notes.push("Aucune séance enregistrée.");
+  if (energy.assumed_intensity) notes.push("Intensité modérée supposée pour les séances sans intensité renseignée.");
+  if (energy.missing_duration) notes.push("Les séances sans durée sont exclues de l’estimation.");
+  if (FFOffline.state().offline) notes.push("Dépense issue de la dernière synchronisation.");
+  return `<div class="nutrition-energy">${consumed}${stat("Dépense estimée", kcal(energy.total_kcal))}${stat("Écart estimé", balance)}</div>
+    <p class="hint">${details.join(" · ")}. ${notes.join(" ")}</p>`;
+}
 function nutritionSummary(t, dayMeals) {
   const shares = macroShares(t),
     macro = (key, label, cls) =>
       `<div class="nutrition-macro ${cls}"><strong>${gramText(t[key])}</strong><span>${label}${shares ? " · " + Math.round(shares[cls]) + " %" : ""}</span></div>`;
-  return `<div class="nutrition-summary card"><div class="nutrition-energy"><div><strong>${kcalText(t.kcal)}</strong><span>kcal</span></div></div><div class="nutrition-bar" aria-hidden="true">${shares ? `<span class="protein" style="width:${shares.protein}%"></span><span class="carbs" style="width:${shares.carbs}%"></span><span class="fat" style="width:${shares.fat}%"></span>` : ""}</div><div class="nutrition-macros">${macro("protein_g", "Protéines", "protein")}${macro("carbs_g", "Glucides", "carbs")}${macro("fat_g", "Lipides", "fat")}</div><dl class="nutrition-extra"><div><dt>Fibres</dt><dd>${gramText(t.fiber_g)}</dd></div><div><dt>dont sucres</dt><dd>${gramText(t.sugars_g)}</dd></div><div><dt>dont AG saturés</dt><dd>${gramText(t.sat_fat_g)}</dd></div><div><dt>Sel</dt><dd>${gramText(t.salt_g)}</dd></div></dl>${novaLine(dayMeals, t)}</div>`;
+  return `<div class="nutrition-summary card">${nutritionEnergySummary(t.kcal, dayMeals.length > 0, nutritionEnergy)}<div class="nutrition-bar" aria-hidden="true">${shares ? `<span class="protein" style="width:${shares.protein}%"></span><span class="carbs" style="width:${shares.carbs}%"></span><span class="fat" style="width:${shares.fat}%"></span>` : ""}</div><div class="nutrition-macros">${macro("protein_g", "Protéines", "protein")}${macro("carbs_g", "Glucides", "carbs")}${macro("fat_g", "Lipides", "fat")}</div><dl class="nutrition-extra"><div><dt>Fibres</dt><dd>${gramText(t.fiber_g)}</dd></div><div><dt>dont sucres</dt><dd>${gramText(t.sugars_g)}</dd></div><div><dt>dont AG saturés</dt><dd>${gramText(t.sat_fat_g)}</dd></div><div><dt>Sel</dt><dd>${gramText(t.salt_g)}</dd></div></dl>${novaLine(dayMeals, t)}</div>`;
 }
 // Détail d’un repas : valeurs par aliment, puis fibres, sucres, AG saturés et sel du repas.
 function mealDetail(m) {
@@ -103,6 +140,8 @@ function renderNutrition() {
   $("#nutritiontoday").onclick = () => changeNutritionDay(now);
   $("#nutritiondate").onchange = e => changeNutritionDay(e.target.value);
   $("#addmeal").onclick = () => openMeal(null);
+  const profile = $("#nutritionprofile");
+  if (profile) profile.onclick = () => switchView("account");
   const board = $("#nutritionboard");
   board.querySelectorAll("[data-toggle-meal]").forEach(
     b =>

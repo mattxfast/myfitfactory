@@ -549,10 +549,15 @@
                     </select></label
                   >
                 </div>
-                <label>Date de naissance<input name="birth_date" type="date" autocomplete="bday" /></label>
+                <div class="two">
+                  <label>Date de naissance<input name="birth_date" type="date" autocomplete="bday" /></label>
+                  <label
+                    >Taille (cm)<input name="height_cm" type="number" min="100" max="250" step="1" inputmode="numeric"
+                  /></label>
+                </div>
                 <p class="hint">
-                  Facultatif : poids, sexe et date de naissance servent uniquement au calcul de ton score de forme (page
-                  PR). Ils ne sont visibles de personne d’autre.
+                  Ces données sont facultatives et privées. Elles servent au bilan énergétique et, sauf la taille, au
+                  score de forme.
                 </p>
                 <button class="primary">Enregistrer mes informations</button>
                 <div id="profileerror" class="error"></div>

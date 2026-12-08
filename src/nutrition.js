@@ -1,6 +1,43 @@
 // Suivi de l'alimentation : analyse d'un repas par IA (photo, description libre et/ou aliments saisis avec leur quantité), validation des
 // repas enregistrés. La photo n'est jamais conservée : elle n'est transmise qu'à l'API OpenAI le temps de l'analyse.
 import {openAIJson, validAiPhoto} from "./ai.js";
+import {age} from "./fitness.js";
+
+// Repères approximatifs en MET pour une séance entière, selon l’intensité déclarée.
+const SESSION_MET = [2, 3, 5, 7, 9];
+export function estimateDailyEnergy(profile, day, sessions) {
+  const years = age(profile.birth_date, day);
+  if (!profile.body_weight_kg || !profile.height_cm || years === null || !["F", "M"].includes(profile.sex))
+    return {status: "profile_incomplete"};
+  if (years < 18) return {status: "under_18"};
+
+  // Mifflin–St Jeor pour l’adulte, puis activité quotidienne légère hors entraînement.
+  const resting = 10 * profile.body_weight_kg + 6.25 * profile.height_cm - 5 * years + (profile.sex === "M" ? 5 : -161);
+  const baseline = resting * 1.2;
+  let training = 0,
+    assumedIntensity = 0,
+    missingDuration = 0;
+  for (const session of sessions) {
+    if (!(session.duration_minutes > 0)) {
+      missingDuration++;
+      continue;
+    }
+    const met = SESSION_MET[session.cardio_intensity];
+    if (met === undefined) assumedIntensity++;
+    // Le MET de repos est déjà inclus dans la dépense de la journée.
+    training += ((met ?? 5) - 1) * profile.body_weight_kg * (session.duration_minutes / 60);
+  }
+  return {
+    status: "estimated",
+    resting_kcal: Math.round(resting),
+    baseline_kcal: Math.round(baseline),
+    training_kcal: Math.round(training),
+    total_kcal: Math.round(baseline) + Math.round(training),
+    sessions: sessions.length,
+    assumed_intensity: assumedIntensity,
+    missing_duration: missingDuration,
+  };
+}
 
 const MEAL_PROMPT_VERSIONS = {
   combined: "repas-v3",

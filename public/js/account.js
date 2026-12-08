@@ -7,6 +7,7 @@ function fillProfileForm() {
   f.first_name.value = user.first_name || "";
   f.last_name.value = user.last_name || "";
   f.body_weight_kg.value = user.body_weight_kg ?? "";
+  f.height_cm.value = user.height_cm ?? "";
   f.birth_date.value = user.birth_date || "";
   f.birth_date.max = addDays(today(), -3650);
   f.sex.value = user.sex || "";
@@ -22,6 +23,7 @@ $("#profileform").onsubmit = async e => {
         first_name: f.get("first_name"),
         last_name: f.get("last_name"),
         body_weight_kg: f.get("body_weight_kg"),
+        height_cm: f.get("height_cm"),
         birth_date: f.get("birth_date"),
         sex: f.get("sex"),
       }),

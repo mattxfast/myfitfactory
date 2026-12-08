@@ -9,7 +9,7 @@ dire « fais l'idée 7 ».
 - Nouvelle idée : l'ajouter dans la bonne rubrique avec le **numéro suivant le plus grand existant**.
 - *En italique* : la décision de Matt quand il y en a une.
 
-Prochain numéro libre : **106**
+Prochain numéro libre : **107**
 
 ## Fiabilité et exploitation
 
@@ -30,6 +30,8 @@ Prochain numéro libre : **106**
 - [x] **91.** Optimiser l’ouverture de l’app. Mesurer sur mobile le délai avant de pouvoir ouvrir un WOD, au démarrage et au retour dans l’app. Afficher la semaine de Séances en priorité, réutiliser les données en cache et charger les autres données selon les besoins de l’écran. — fait le 01/12/2026, scénario vérifié sous Chromium avec un écran iPhone 13 simulé (`daeaadf`).
 
 ## Fonctionnalités
+
+- [x] **106.** Dans Alimentation, comparer les apports du jour à la dépense estimée à partir du profil et des séances réalisées. — fait le 08/12/2026, commit « Estimer le bilan énergétique dans Alimentation ».
 
 - [x] **99.** Intégrer les repas au bilan mensuel : suivi des saisies, apports moyens et répartition hebdomadaire. — fait le 02/12/2026 (`68d145a`).
 - [ ] **100.** Rapprocher alimentation et entraînement dans le bilan. Comparer les jours avec et sans séance enregistrée, en affichant la couverture de saisie par groupe. Pour les performances, comparer des répétitions du même WOD et de la même catégorie, avec le nombre d’observations et la période d’apports retenue.

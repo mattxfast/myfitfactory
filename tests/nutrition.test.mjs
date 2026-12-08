@@ -2,7 +2,7 @@
 import {test, before, after} from "node:test";
 import assert from "node:assert/strict";
 import {createServer} from "node:http";
-import {startWorker, client, today, addDays} from "./helpers.mjs";
+import {startWorker, client, today, addDays, ADMIN_EMAIL} from "./helpers.mjs";
 
 const PASSWORD = "MotDePasse-Test-123";
 const PHOTO = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8U";
@@ -268,4 +268,58 @@ test("Alimentation : repas enregistrés, modifiés, supprimés", async () => {
   assert.equal(list[0].kcal, 78);
   assert.equal((await alice.del("/meals/" + clientId)).status, 200);
   assert.equal((await alice.get(`/meals?from=${day}&to=${day}`)).data.meals.length, 0);
+});
+
+test("Alimentation : dépense du jour selon le profil et les séances réalisées du compte", async () => {
+  const day = "2026-01-01",
+    yesterday = addDays(day, -1),
+    path = "/meals?from=" + yesterday + "&to=" + day;
+  assert.equal((await alice.get(path)).data.energy.status, "profile_incomplete");
+
+  const profile = {first_name: "Alice", last_name: "Test", birth_date: "1996-01-01", body_weight_kg: 70, sex: "F"};
+  assert.equal((await alice.put("/profile", {...profile, height_cm: 999})).status, 400);
+  assert.equal((await alice.put("/profile", {...profile, height_cm: 170})).status, 200);
+  assert.equal((await alice.get("/me")).data.user.height_cm, 170);
+  assert.equal((await alice.put("/profile", profile)).data.user.height_cm, 170);
+  assert.deepEqual((await alice.get(path)).data.energy, {
+    status: "estimated",
+    resting_kcal: 1452,
+    baseline_kcal: 1742,
+    training_kcal: 0,
+    total_kcal: 1742,
+    sessions: 0,
+    assumed_intensity: 0,
+    missing_duration: 0,
+  });
+
+  await client(worker.base).post("/register", {email: ADMIN_EMAIL, password: PASSWORD});
+
+  async function logSession(account, date, intensity) {
+    const activity = (await account.get("/activities")).data.activities[0];
+    const response = await account.post("/sessions", {
+      program_id: "none",
+      wod_id: "other",
+      session_date: date,
+      activity_id: activity.id,
+      duration_minutes: 60,
+      actual_comment: "",
+      cardio_intensity: intensity,
+    });
+    assert.ok(response.status < 300, JSON.stringify(response.data));
+  }
+
+  await logSession(alice, day, 3);
+  await logSession(alice, day, null);
+  await logSession(alice, yesterday, 3);
+  await logSession(bob, day, 4);
+  const energy = (await alice.get(path)).data.energy;
+  assert.equal(energy.sessions, 2);
+  assert.equal(energy.training_kcal, 700);
+  assert.equal(energy.total_kcal, 2442);
+  assert.equal(energy.assumed_intensity, 1);
+
+  assert.equal((await alice.put("/profile", {...profile, birth_date: "2010-01-01"})).status, 200);
+  assert.equal((await alice.get(path)).data.energy.status, "under_18");
+  assert.equal((await alice.put("/profile", {...profile, height_cm: ""})).data.user.height_cm, null);
+  assert.equal((await alice.get(path)).data.energy.status, "profile_incomplete");
 });

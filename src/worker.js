@@ -24,7 +24,14 @@ import {
   dailyWodToText,
 } from "./ai.js";
 import {analyzeWodPhoto} from "./wod-photo.js";
-import {MEAL_DAILY_LIMIT, NUTRIENTS, analyzeMeal, mealAnalysisInput, mealInput} from "./nutrition.js";
+import {
+  MEAL_DAILY_LIMIT,
+  NUTRIENTS,
+  analyzeMeal,
+  estimateDailyEnergy,
+  mealAnalysisInput,
+  mealInput,
+} from "./nutrition.js";
 import {FOOD_CACHE_DAYS, fetchProduct, validBarcode} from "./foodfacts.js";
 import {athleteProfileInput, computeFitness} from "./fitness.js";
 import {BENCHMARKS, benchmarkById, benchmarkOut, benchmarkMovementIds, benchmarkScore} from "./benchmarks.js";
@@ -128,7 +135,7 @@ async function me(r, e) {
   const t = sessionToken(r);
   if (!t) return null;
   return await e.DB.prepare(
-    "SELECT u.id,u.email,u.first_name,u.last_name,u.is_admin,u.body_weight_kg,u.birth_date,u.sex,u.coach_status FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.id_hash=? AND s.expires_at>? AND u.is_active=1"
+    "SELECT u.id,u.email,u.first_name,u.last_name,u.is_admin,u.body_weight_kg,u.birth_date,u.sex,u.height_cm,u.coach_status FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.id_hash=? AND s.expires_at>? AND u.is_active=1"
   )
     .bind(await sha(t), Math.floor(Date.now() / 1000))
     .first();
@@ -988,6 +995,11 @@ async function ensureV2Schema(env) {
           "CREATE INDEX IF NOT EXISTS nutrition_reminders_hour ON nutrition_reminder_settings(hour,last_sent_on) WHERE enabled=1"
         ),
       ]);
+    });
+    await runMigration("v61-profile-height", async () => {
+      const columns = await env.DB.prepare("PRAGMA table_info(users)").all();
+      if (!columns.results.some(c => c.name === "height_cm"))
+        await env.DB.prepare("ALTER TABLE users ADD COLUMN height_cm INTEGER").run();
     });
   })().catch(err => {
     schemaReady = null;
@@ -4033,6 +4045,7 @@ async function api(r, e, p, ctx = null, apiUser = null) {
             first_name: u.first_name,
             last_name: u.last_name,
             body_weight_kg: u.body_weight_kg ?? null,
+            height_cm: u.height_cm ?? null,
             birth_date: u.birth_date ?? null,
             sex: u.sex || "",
           }
@@ -5038,7 +5051,15 @@ async function api(r, e, p, ctx = null, apiUser = null) {
     )
       .bind(u.id, from, to)
       .all();
-    return json({meals: x.results.map(row => ({...row, items: JSON.parse(row.items || "[]")}))});
+    const training = await e.DB.prepare(
+      "SELECT duration_minutes,cardio_intensity FROM training_sessions WHERE user_id=? AND session_date=?"
+    )
+      .bind(u.id, to)
+      .all();
+    return json({
+      meals: x.results.map(row => ({...row, items: JSON.parse(row.items || "[]")})),
+      energy: estimateDailyEnergy(u, to, training.results),
+    });
   }
   if (
     (r.method === "POST" && p === "/api/meals") ||
@@ -5181,9 +5202,12 @@ async function api(r, e, p, ctx = null, apiUser = null) {
       body_weight_kg: "body_weight_kg" in athlete ? athlete.body_weight_kg : (u.body_weight_kg ?? null),
       birth_date: "birth_date" in athlete ? athlete.birth_date : (u.birth_date ?? null),
       sex: "sex" in athlete ? athlete.sex : u.sex || "",
+      height_cm: "height_cm" in athlete ? athlete.height_cm : (u.height_cm ?? null),
     };
-    await e.DB.prepare("UPDATE users SET first_name=?,last_name=?,body_weight_kg=?,birth_date=?,sex=? WHERE id=?")
-      .bind(first, last, next.body_weight_kg, next.birth_date, next.sex, u.id)
+    await e.DB.prepare(
+      "UPDATE users SET first_name=?,last_name=?,body_weight_kg=?,birth_date=?,sex=?,height_cm=? WHERE id=?"
+    )
+      .bind(first, last, next.body_weight_kg, next.birth_date, next.sex, next.height_cm, u.id)
       .run();
     return json({
       ok: true,

@@ -5391,16 +5391,19 @@ button:active:not(:disabled) {
 }
 .nutrition-energy {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+}
+.nutrition-energy > div {
+  display: grid;
+  gap: 2px;
+  flex: 1 0 auto;
 }
 .nutrition-energy strong {
-  font: 800 28px Manrope;
+  font: 800 20px Manrope;
   color: var(--ink);
 }
 .nutrition-energy span {
-  margin-left: 6px;
   color: var(--muted);
   font-size: 13px;
 }

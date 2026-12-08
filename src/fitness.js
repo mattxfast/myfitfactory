@@ -344,6 +344,16 @@ export function athleteProfileInput(b) {
       out.body_weight_kg = Math.round(w * 10) / 10;
     }
   }
+  if ("height_cm" in b) {
+    const raw = b.height_cm;
+    if (raw === null || raw === "") out.height_cm = null;
+    else {
+      const height = Number(raw);
+      if (!Number.isInteger(height) || height < 100 || height > 250)
+        return {error: "La taille doit être comprise entre 100 et 250 cm."};
+      out.height_cm = height;
+    }
+  }
   if ("birth_date" in b) {
     const v = b.birth_date ? String(b.birth_date) : null;
     if (v !== null) {
