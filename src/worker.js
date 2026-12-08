@@ -243,7 +243,7 @@ async function pushToUser(e, userId, message) {
       await e.DB.prepare("SELECT endpoint,p256dh,auth FROM push_subscriptions WHERE user_id=?").bind(userId).all()
     ).results,
     keys = await vapidKeys(e.DB),
-    subject = "mailto:" + (String(e.ADMIN_EMAIL || "").trim() || "admin@fitfactory.invalid");
+    subject = "mailto:" + (String(e.ADMIN_ACCOUNT_EMAIL || "").trim() || "admin@fitfactory.invalid");
   let sent = 0;
   for (const sub of subs) {
     try {
@@ -283,7 +283,7 @@ async function notifyTaggedPartners(e, author, sessionId) {
   ).results;
   if (!subs.length) return;
   const keys = await vapidKeys(e.DB),
-    subject = "mailto:" + (String(e.ADMIN_EMAIL || "").trim() || "admin@fitfactory.invalid"),
+    subject = "mailto:" + (String(e.ADMIN_ACCOUNT_EMAIL || "").trim() || "admin@fitfactory.invalid"),
     name = [author.first_name, author.last_name].filter(Boolean).join(" ") || "Un partenaire",
     date = rows[0].session_date.split("-").reverse().join("/"),
     message = {
@@ -383,7 +383,7 @@ async function sendReminders(e) {
   if (!selected.length) return {sent: 0};
 
   const keys = await vapidKeys(e.DB),
-    subject = "mailto:" + (String(e.ADMIN_EMAIL || "").trim() || "admin@fitfactory.invalid"),
+    subject = "mailto:" + (String(e.ADMIN_ACCOUNT_EMAIL || "").trim() || "admin@fitfactory.invalid"),
     batch = {localKeys: await localEcdhKeys(), jwts: new Map()};
   // Réserver chaque rappel avant l’envoi : un passage concurrent ne peut pas le réserver une seconde fois.
   const claims = await e.DB.batch(
@@ -3125,7 +3125,7 @@ async function api(r, e, p, ctx = null, apiUser = null) {
     return json({types: (await e.DB.prepare("SELECT id,name FROM wod_types ORDER BY sort_order,name").all()).results});
   if (p.startsWith("/api/admin/")) {
     if (!admin) return json({error: "Accès administrateur requis."}, 403);
-    // Les activités appartiennent au compte administrateur principal (ADMIN_EMAIL), quel que soit l'admin connecté.
+    // Les activités appartiennent au compte administrateur principal (ADMIN_ACCOUNT_EMAIL), quel que soit l'admin connecté.
     const ownerId = (await e.DB.prepare("SELECT id FROM users WHERE email=?").bind(adminEmail).first())?.id;
     if (p.startsWith("/api/admin/activities") && !ownerId)
       return json({error: "Le compte administrateur principal n’existe pas encore."}, 409);

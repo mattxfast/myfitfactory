@@ -15,7 +15,7 @@ database_id = "5bcfe6d5-4fcb-415d-ad63-b36aa7d63aeb"
 migrations_dir = "migrations"
 
 [secrets]
-required = ["ADMIN_EMAIL"]
+required = ["ADMIN_ACCOUNT_EMAIL"]
 
 [observability]
 enabled = true

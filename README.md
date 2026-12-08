@@ -35,10 +35,10 @@ Wrangler, Prettier, ESLint et zxing-wasm sont épinglés dans le lockfile avec l
 
 ## Configuration Cloudflare
 
-`wrangler.toml` déclare le Worker `myfitfactory`, son binding D1, les tâches planifiées et les logs Cloudflare. Configurez `ADMIN_EMAIL` comme secret du Worker avant de publier ce changement. Utilisez l’adresse du compte administrateur principal actuel pour conserver ses droits et la propriété du référentiel commun d’activités. Le fichier `.dev.vars` est réservé au développement local.
+`wrangler.toml` déclare le Worker `myfitfactory`, son binding D1, les tâches planifiées et les logs Cloudflare. Configurez `ADMIN_ACCOUNT_EMAIL` comme secret du Worker avant de publier ce changement. Utilisez l’adresse du compte administrateur principal actuel pour conserver ses droits et la propriété du référentiel commun d’activités. Le fichier `.dev.vars` est réservé au développement local.
 
 ```bash
-npx wrangler secret put ADMIN_EMAIL
+npx wrangler secret put ADMIN_ACCOUNT_EMAIL
 npx wrangler secret list
 ```
 

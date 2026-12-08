@@ -79,7 +79,7 @@ async function startWorkerOnce(port, vars) {
       "--inspector-port",
       String(inspectorPort),
       "--var",
-      `ADMIN_EMAIL:${ADMIN_EMAIL}`,
+      `ADMIN_ACCOUNT_EMAIL:${ADMIN_EMAIL}`,
       ...Object.entries(vars).flatMap(([k, v]) => ["--var", `${k}:${v}`]),
     ],
     // Groupe de processus à part : stop() arrête npx, wrangler et workerd ensemble (sinon ils restent en mémoire).

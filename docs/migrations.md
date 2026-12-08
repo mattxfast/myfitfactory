@@ -13,7 +13,7 @@ Le schéma courant se reconstruit en appliquant `migrations/0001_init.sql` avec 
 - V10 ajoute la table `password_resets` (empreinte du jeton, utilisateur, expiration, date d'utilisation).
 - V11 renomme « Hors programme » un ancien programme par défaut qui n'a ni WOD visible ni mouvement (il devient le programme technique caché).
 - V12 rétablit le marqueur `is_default` du programme technique « Hors programme » s'il avait été retiré par la modification d'un autre programme (bug corrigé).
-- V13 ajoute la colonne `users.is_admin` (administrateurs nommés en plus du compte `ADMIN_EMAIL`).
+- V13 ajoute la colonne `users.is_admin` (administrateurs nommés en plus du compte `ADMIN_ACCOUNT_EMAIL`).
 - V14 ajoute les tables `boxes` (nom unique sans tenir compte de la casse, ville), `box_members` (box, utilisateur, rôle `member` ou `manager`, statut `pending` ou `approved`) et `box_categories` (catégories de score d'une box, ordonnées).
 - V15 ajoute la table `box_wods` (box, date, nom, contenu, type de score `time`, `reps`, `load` ou `none`), indexée par box et date.
 - V16 ajoute à `training_sessions` les colonnes `box_wod_id`, `score_value` et `score_category_id` (séance sur un WOD de box et son score), avec un index pour les classements.

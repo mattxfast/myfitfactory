@@ -72,9 +72,9 @@ async function session(id, email, e) {
     {"set-cookie": setCookie(t, SESSION_DAYS * 86400)}
   );
 }
-// Administrateurs : le compte ADMIN_EMAIL (administrateur principal, non modifiable) et les comptes nommés par un admin.
+// Administrateurs : le compte ADMIN_ACCOUNT_EMAIL (administrateur principal, non modifiable) et les comptes nommés par un admin.
 export const ownerEmail = e =>
-  String(e.ADMIN_EMAIL || "")
+  String(e.ADMIN_ACCOUNT_EMAIL || "")
     .trim()
     .toLowerCase();
 export const isAdminUser = (e, u) => !!u && (u.email === ownerEmail(e) || !!u.is_admin);

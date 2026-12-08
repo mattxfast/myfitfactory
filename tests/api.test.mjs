@@ -189,7 +189,7 @@ test("catalogue : Core et Fonctionnel sont indépendants de la mesure du record"
   assert.equal(record.value, 25);
 });
 
-test("administration réservée au compte ADMIN_EMAIL", async () => {
+test("administration réservée au compte ADMIN_ACCOUNT_EMAIL", async () => {
   assert.equal((await alice.get("/admin/users")).status, 403);
   assert.equal((await admin.get("/admin/users")).status, 200);
 });
