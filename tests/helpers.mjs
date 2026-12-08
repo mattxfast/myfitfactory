@@ -53,7 +53,7 @@ async function startWorkerOnce(port, vars) {
   port ??= await freePort();
   const inspectorPort = await freePort();
   const dir = mkdtempSync(join(tmpdir(), "fitfactory-test-"));
-  const wrangler = ["-y", "wrangler@4"];
+  const wrangler = ["--no-install", "wrangler"];
   try {
     execFileSync("npx", [...wrangler, "d1", "migrations", "apply", "myfitfactory", "--local", "--persist-to", dir], {
       cwd: ROOT,
@@ -111,14 +111,18 @@ async function startWorkerOnce(port, vars) {
 export function client(base, ip = "203.0.113." + Math.floor(Math.random() * 250 + 1)) {
   let cookie = "";
   const call = async (method, path, body, extraHeaders = {}) => {
+    const headers = new Headers({"content-type": "application/json", "CF-Connecting-IP": ip});
+    if (cookie) headers.set("Cookie", cookie);
+    if (!["GET", "HEAD"].includes(method) && !new Headers(extraHeaders).has("Authorization")) {
+      headers.set("Origin", base);
+    }
+    for (const [name, value] of Object.entries(extraHeaders)) {
+      if (value === undefined) headers.delete(name);
+      else headers.set(name, value);
+    }
     const res = await fetch(base + "/api" + path, {
       method,
-      headers: {
-        "content-type": "application/json",
-        "CF-Connecting-IP": ip,
-        ...(cookie ? {cookie} : {}),
-        ...extraHeaders,
-      },
+      headers,
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     for (const c of res.headers.getSetCookie?.() || []) {

@@ -52,6 +52,41 @@ test("connexion : compte, cookie fitfactory_session, déconnexion", async () => 
   assert.equal((await c.get("/me")).data.user, null);
 });
 
+test("en-têtes de sécurité sur les pages, les assets et l’API", async () => {
+  for (const path of ["/", "/parcours/pwa", "/js/theme-init.js", "/api/me"]) {
+    const response = await fetch(worker.base + path);
+    assert.equal(response.status, 200, path);
+    const policy = response.headers.get("content-security-policy");
+    assert.match(policy, /frame-ancestors 'none'/, path);
+    assert.doesNotMatch(policy, /script-src[^;]*'unsafe-inline'/, path);
+    assert.equal(response.headers.get("x-content-type-options"), "nosniff", path);
+    assert.equal(response.headers.get("x-frame-options"), "DENY", path);
+    assert.equal(response.headers.get("referrer-policy"), "strict-origin-when-cross-origin", path);
+    assert.match(response.headers.get("strict-transport-security"), /max-age=31536000/, path);
+  }
+});
+
+test("contrôle d’origine des écritures API et des routes de connexion", async () => {
+  for (const [method, path] of [
+    ["POST", "/logout"],
+    ["PUT", "/sessions/123"],
+    ["PATCH", "/sessions/123"],
+    ["DELETE", "/sessions/123"],
+  ]) {
+    for (const Origin of [undefined, "null", "https://externe.invalid"]) {
+      const result = await alice.call(method, path, undefined, {Origin});
+      assert.equal(result.status, 403);
+      assert.match(result.data.error, /Origine/);
+    }
+  }
+  assert.equal((await alice.get("/me")).data.user.email, "alice@test.local");
+  const guest = client(worker.base);
+  const credentials = {email: "alice@test.local", password: PASSWORD};
+  assert.equal((await guest.call("POST", "/login", credentials, {Origin: "https://externe.invalid"})).status, 403);
+  assert.equal((await guest.call("POST", "/login", credentials, {Authorization: "Bearer invalide"})).status, 401);
+  assert.equal((await guest.post("/login", credentials)).status, 200);
+});
+
 test("ancien cookie cfplanner_session accepté puis remplacé", async () => {
   const c = client(worker.base);
   await c.post("/login", {email: "alice@test.local", password: PASSWORD});

@@ -76,18 +76,7 @@
     <link rel="preload" href="/fonts/manrope-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/fonts/saira-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="/style.css" />
-    <script>
-      (function () {
-        try {
-          var colors = {light: "#f5f5f0", dark: "#121212", massilia: "#f4f4f4", massilia2: "#0d0d0d"};
-          var theme = localStorage.getItem("fitfactory-default-theme");
-          if (Object.hasOwn(colors, theme)) {
-            document.documentElement.dataset.theme = theme;
-            document.querySelector('meta[name="theme-color"]').content = colors[theme];
-          }
-        } catch (e) {}
-      })();
-    </script>
+    <script src="/js/theme-init.js"></script>
   </head>
   <body>
     <main id="app">

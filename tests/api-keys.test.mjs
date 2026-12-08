@@ -78,8 +78,8 @@ function localD1(sql) {
   execFileSync(
     "npx",
     [
-      "-y",
-      "wrangler@4",
+      "--no-install",
+      "wrangler",
       "d1",
       "execute",
       "myfitfactory",
@@ -96,7 +96,7 @@ function localD1(sql) {
 test("clés personnelles : gestion par session et origine, secret affiché une fois, révocation et propriété", async () => {
   assert.equal((await guest.get("/api-keys")).status, 401);
   assert.equal((await manage(guest, "POST", "/api-keys", keyBody("Invité"))).status, 401);
-  assert.equal((await alice.post("/api-keys", keyBody("Sans origine"))).status, 403);
+  assert.equal((await alice.call("POST", "/api-keys", keyBody("Sans origine"), {Origin: undefined})).status, 403);
   assert.equal(
     (await manage(alice, "POST", "/api-keys", keyBody("CSRF"), {Origin: "https://external.invalid"})).status,
     403
@@ -118,7 +118,7 @@ test("clés personnelles : gestion par session et origine, secret affiché une f
   );
   assert.deepEqual((await bob.get("/api-keys")).data.keys, []);
   const path = "/api-keys/" + first.key.id;
-  assert.equal((await alice.del(path)).status, 403);
+  assert.equal((await alice.call("DELETE", path, undefined, {Origin: undefined})).status, 403);
   assert.equal((await manage(bob, "DELETE", path)).status, 404);
   assert.equal((await bearer(first.token, path, "DELETE", alice)).status, 403);
   assert.equal((await bearer(first.token, "/prs")).status, 200);
@@ -146,7 +146,7 @@ test("clés révoquées : suppression définitive par le propriétaire", async (
   assert.equal((await manage(alice, "DELETE", purge)).status, 409);
   assert.equal((await bearer(revoked.token, "/prs")).status, 200);
   assert.equal((await manage(alice, "DELETE", path)).status, 200);
-  assert.equal((await alice.del(purge)).status, 403);
+  assert.equal((await alice.call("DELETE", purge, undefined, {Origin: undefined})).status, 403);
   assert.equal((await manage(alice, "DELETE", purge, undefined, {Origin: "https://external.invalid"})).status, 403);
   assert.equal((await manage(bob, "DELETE", purge)).status, 404);
   assert.equal((await manage(admin, "DELETE", purge)).status, 404);
