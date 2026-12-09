@@ -1,5 +1,5 @@
 // myFitFactory — bilan mensuel : bandeau « Ton bilan de … est prêt » en haut de la page Séances (7 premiers jours du
-// mois), rubrique « BILANS MENSUELS » de la page PR, fenêtre du bilan (comparé au mois précédent) et commentaire du
+// mois), rubrique « BILANS MENSUELS » de la page PR, fenêtre du bilan et commentaire du
 // coach écrit par l’IA (facultatif). Notification le 1er du mois (Worker) : elle ouvre /?bilan=AAAA-MM.
 // Scripts classiques chargés dans l’ordre par index.html (portée globale partagée) ; boot.js démarre l’application en dernier.
 
@@ -119,16 +119,11 @@ function renderReportNutrition(nutrition) {
   );
 }
 function renderMonthlyReport(r) {
-  const prev = monthName(previousMonth(r.month)),
-    delta = r.total - r.prev_total,
-    deltaText = r.prev_total || r.total ? (delta > 0 ? "+" : "") + delta + " par rapport à " + prev : "",
-    list = (title, items) =>
-      items.length
-        ? `<h4 class="progress-title">${title}</h4><ul class="report-list-items">${items.join("")}</ul>`
-        : "";
+  const list = (title, items) =>
+    items.length ? `<h4 class="progress-title">${title}</h4><ul class="report-list-items">${items.join("")}</ul>` : "";
   $("#reportbody").innerHTML =
     (r.complete ? "" : '<p class="hint">Mois en cours : le bilan évolue jusqu’à la fin du mois.</p>') +
-    `<div class="progress-tiles"><div><strong>${r.total}</strong><span>séance${r.total > 1 ? "s" : ""}${deltaText ? " · " + esc(deltaText) : ""}</span></div><div><strong>${r.active_weeks}/${r.weeks}</strong><span>semaines actives</span></div><div><strong>${r.days}</strong><span>jour${r.days > 1 ? "s" : ""} d’entraînement</span></div></div>` +
+    `<div class="progress-tiles"><div><strong>${r.total}</strong><span>séance${r.total > 1 ? "s" : ""}</span></div><div><strong>${r.active_weeks}/${r.weeks}</strong><span>semaines actives</span></div><div><strong>${r.days}</strong><span>jour${r.days > 1 ? "s" : ""} d’entraînement</span></div></div>` +
     renderReportNutrition(r.nutrition) +
     (r.total
       ? renderCardioStats(r.cardio) +

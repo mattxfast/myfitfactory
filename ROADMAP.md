@@ -9,7 +9,7 @@ dire « fais l'idée 7 ».
 - Nouvelle idée : l'ajouter dans la bonne rubrique avec le **numéro suivant le plus grand existant**.
 - *En italique* : la décision de Matt quand il y en a une.
 
-Prochain numéro libre : **107**
+Prochain numéro libre : **108**
 
 ## Fiabilité et exploitation
 
@@ -32,6 +32,7 @@ Prochain numéro libre : **107**
 ## Fonctionnalités
 
 - [x] **106.** Dans Alimentation, comparer les apports du jour à la dépense estimée à partir du profil et des séances réalisées. — fait le 08/12/2026, commit « Estimer le bilan énergétique dans Alimentation ».
+- [x] **107.** Distinguer les bilans mensuels des courbes de progression sur 3, 6 ou 12 mois. — fait le 09/12/2026, commit « Distinguer les courbes de progression des bilans mensuels ».
 
 - [x] **99.** Intégrer les repas au bilan mensuel : suivi des saisies, apports moyens et répartition hebdomadaire. — fait le 02/12/2026 (`68d145a`).
 - [ ] **100.** Rapprocher alimentation et entraînement dans le bilan. Comparer les jours avec et sans séance enregistrée, en affichant la couverture de saisie par groupe. Pour les performances, comparer des répétitions du même WOD et de la même catégorie, avec le nombre d’observations et la période d’apports retenue.

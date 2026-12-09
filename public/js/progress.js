@@ -1,7 +1,9 @@
-// myFitFactory — progression (page PR) : séances depuis la semaine de la première séance, régularité, répartition par origine et
-// mouvements les plus travaillés. Calculée par le serveur (GET /api/progress), gardée hors ligne.
+// myFitFactory — courbes hebdomadaires de progression et graphiques réutilisés dans le bilan mensuel.
+// Les séries de GET /api/progress restent disponibles hors ligne.
 // Scripts classiques chargés dans l’ordre par index.html (portée globale partagée) ; boot.js démarre l’application en dernier.
 
+const PROGRESS_PERIODS = [3, 6, 12];
+let progressMonths = 6;
 let progressData = null;
 async function loadProgress() {
   try {
@@ -27,12 +29,12 @@ function progressBars(rows) {
     )
     .join("");
 }
-// Histogramme des séances par semaine (SVG) : un toucher ou le survol d’une colonne affiche son détail.
-function progressWeekChart(weeks, label) {
+// Un toucher ou un survol affiche le détail de la semaine.
+function progressWeekChart(weeks, label, curve) {
   const height = 132,
     left = 22,
     right = 4,
-    width = Math.max(340, left + right + weeks.length * 24),
+    width = curve ? 340 : Math.max(340, left + right + weeks.length * 24),
     top = 8,
     bottom = 20,
     max = weeks.reduce((max, w) => Math.max(max, w.count), 2),
@@ -42,6 +44,8 @@ function progressWeekChart(weeks, label) {
     plotH = height - top - bottom,
     col = plotW / weeks.length,
     barW = Math.min(18, col - 6),
+    center = i => left + (i + 0.5) * col,
+    labelStep = curve ? Math.max(3, Math.ceil(weeks.length / 6)) : 3,
     y = v => top + plotH - (v / axisMax) * plotH;
   const grid = [0, step, axisMax]
     .map(
@@ -49,35 +53,42 @@ function progressWeekChart(weeks, label) {
         `<line class="progress-grid" x1="${left}" x2="${width - right}" y1="${y(v)}" y2="${y(v)}"/><text class="progress-axis" x="${left - 5}" y="${y(v) + 3}" text-anchor="end">${v}</text>`
     )
     .join("");
-  const bars = weeks
+  const line = curve
+    ? `<polyline fill="none" stroke="var(--chart-mark)" stroke-width="2" stroke-linejoin="round" points="${weeks
+        .map((w, i) => `${center(i)},${y(w.count)}`)
+        .join(" ")}"/>`
+    : "";
+  const marks = weeks
     .map((w, i) => {
       const x = left + i * col + (col - barW) / 2,
         h = (w.count / axisMax) * plotH,
         r = Math.min(4, h / 2, barW / 2),
         base = top + plotH,
         // Barre arrondie en haut seulement, posée sur la ligne de base.
-        path = h
-          ? `<path class="progress-mark" d="M${x},${base}V${base - h + r}Q${x},${base - h} ${x + r},${base - h}H${x + barW - r}Q${x + barW},${base - h} ${x + barW},${base - h + r}V${base}Z"/>`
-          : "",
+        mark = curve
+          ? `<circle class="progress-mark" cx="${center(i)}" cy="${y(w.count)}" r="2.5"/>`
+          : h
+            ? `<path class="progress-mark" d="M${x},${base}V${base - h + r}Q${x},${base - h} ${x + r},${base - h}H${x + barW - r}Q${x + barW},${base - h} ${x + barW},${base - h + r}V${base}Z"/>`
+            : "",
         label =
-          i === 0 || i === weeks.length - 1 || (i % 3 === 0 && i < weeks.length - 2)
-            ? `<text class="progress-axis" x="${i === weeks.length - 1 ? Math.min(x + barW / 2, width - 15) : x + barW / 2}" y="${height - 6}" text-anchor="middle">${w.week_start.slice(8, 10)}/${w.week_start.slice(5, 7)}</text>`
+          i === 0 || i === weeks.length - 1 || (i % labelStep === 0 && i < weeks.length - 2)
+            ? `<text class="progress-axis" x="${Math.min(center(i), width - 15)}" y="${height - 6}" text-anchor="middle">${w.week_start.slice(8, 10)}/${w.week_start.slice(5, 7)}</text>`
             : "";
-      return `<g data-progress-week="${i}">${path}<rect class="progress-hit" x="${left + i * col}" y="${top}" width="${col}" height="${plotH}"/>${label}</g>`;
+      return `<g data-progress-week="${i}">${mark}<rect class="progress-hit" x="${left + i * col}" y="${top}" width="${col}" height="${plotH}"/>${label}</g>`;
     })
     .join("");
   const scroll = width > 340;
-  return `<div class="progress-chart-scroll"${scroll ? ' tabindex="0" role="region" aria-label="' + esc(label) + ', défilement horizontal"' : ""}><svg class="progress-chart" viewBox="0 0 ${width} ${height}"${scroll ? ` style="min-width:${width}px"` : ""} role="img" aria-label="${esc(label)}">${grid}${bars}</svg></div>`;
+  return `<div class="progress-chart-scroll"${scroll ? ' tabindex="0" role="region" aria-label="' + esc(label) + ', défilement horizontal"' : ""}><svg class="progress-chart" viewBox="0 0 ${width} ${height}"${scroll ? ` style="min-width:${width}px"` : ""} role="img" aria-label="${esc(label)}">${grid}${line}${marks}</svg></div>`;
 }
 const progressWeekCaption = (w, cardio, last) =>
   (last && !cardio ? "Cette semaine" : "Semaine du " + fmt(w.week_start)) +
   (cardio
     ? " · " + w.count + (w.count === 1 ? " exposition cardio intense" : " expositions cardio intenses")
     : " : " + progressPlural(w.count, "séance"));
-function progressWeekSeries(weeks, cardio = false) {
+function progressWeekSeries(weeks, cardio = false, curve = false) {
   const title = cardio ? "Expositions cardio intenses par semaine" : "Séances par semaine";
   return `<div data-progress-series="${cardio ? "cardio" : "sessions"}"><h4 class="progress-title">${title}</h4>
-    <p class="progress-caption" aria-live="polite">${esc(progressWeekCaption(weeks[0], cardio, weeks.length === 1))}</p>${progressWeekChart(weeks, title)}</div>`;
+    <p class="progress-caption" aria-live="polite">${esc(progressWeekCaption(curve ? weeks.at(-1) : weeks[0], cardio, curve || weeks.length === 1))}</p>${progressWeekChart(weeks, title, curve)}</div>`;
 }
 function renderCardioStats(cardio) {
   if (!cardio?.weeks?.length) return "";
@@ -88,31 +99,48 @@ function renderCardioStats(cardio) {
     `<h4 class="progress-title">Séances par intensité cardiovasculaire</h4>${progressBars(rows)}`
   );
 }
+function progressVisibleWeeks(weeks) {
+  if (!weeks?.length) return [];
+  const [year, month] = progressData.to.split("-").map(Number),
+    start = new Date(Date.UTC(year, month - progressMonths, 1)).toISOString().slice(0, 10),
+    firstWeek = mondayOf(start);
+  return weeks.filter(w => w.week_start >= firstWeek);
+}
 function renderProgressSection() {
   const key = "records:progress",
     collapsed = !!window.cfPrCategorySections[key],
-    d = progressData;
-  let body = `<div class="admin-row section-empty"><span>${d ? "Aucune séance enregistrée" : "Progression indisponible hors ligne pour l’instant"}</span></div>`;
-  if (d?.weeks?.length) {
-    const avg = (d.total / d.weeks.length).toLocaleString("fr-FR", {maximumFractionDigits: 1}),
-      period = d.from === d.to ? fmt(d.to) : `Du ${fmt(d.from)} au ${fmt(d.to)}`;
+    weeks = progressVisibleWeeks(progressData?.weeks),
+    cardio = progressVisibleWeeks(progressData?.cardio?.weeks);
+  let body = `<div class="admin-row section-empty"><span>${progressData ? "Aucune séance enregistrée" : "Progression indisponible pour l’instant"}</span></div>`;
+  if (weeks.length) {
+    const options = PROGRESS_PERIODS.map(
+      months => `<option value="${months}"${months === progressMonths ? " selected" : ""}>${months} mois</option>`
+    ).join("");
     body =
-      `<p class="progress-period">${esc(period)}</p>` +
-      `<div class="progress-tiles"><div><strong>${d.total}</strong><span>${d.total === 1 ? "séance" : "séances"} en ${progressPlural(d.weeks.length, "semaine")}</span></div><div><strong>${avg}</strong><span>par semaine en moyenne</span></div><div><strong>${d.streak_weeks}</strong><span>${d.streak_weeks > 1 ? "semaines actives d’affilée" : "semaine active d’affilée"}</span></div></div>` +
-      progressWeekSeries(d.weeks) +
-      renderCardioStats(d.cardio) +
-      `<h4 class="progress-title">Répartition</h4>${progressBars(PROGRESS_SOURCES.map(([keys, label]) => ({label, value: progressSourceCount(d.by_source, keys)})))}` +
-      `<h4 class="progress-title">Mouvements les plus travaillés</h4>${
-        d.movements?.length
-          ? progressBars(d.movements.slice(0, 8).map(m => ({label: m.name, value: m.count})))
-          : '<p class="muted">Aucun mouvement coché dans tes séances sur la période.</p>'
-      }`;
+      `<label>Période <select data-progress-period>${options}</select></label>` +
+      `<p class="progress-period">Du ${esc(fmt(weeks[0].week_start))} au ${esc(fmt(progressData.to))} · semaine en cours partielle</p>` +
+      progressWeekSeries(weeks, false, true) +
+      (cardio.length
+        ? progressWeekSeries(cardio, true, true) +
+          '<p class="hint">Les expositions cardio correspondent aux niveaux 3 et 4 renseignés.</p>'
+        : "");
   }
   return `<section class="admin-group pr-category-group ${collapsed ? "collapsed" : ""}" data-pr-category="${key}"><div class="admin-group-title" role="button" tabindex="0" data-toggle-pr-category="${key}" aria-expanded="${!collapsed}"><span class="admin-collapse-indicator">${collapsed ? "＋" : "−"}</span><span>PROGRESSION</span></div><div class="admin-group-body"><div class="progress-body">${body}</div></div></section>`;
 }
 function bindProgressSection(root) {
-  bindProgressChart(root.querySelector('[data-progress-series="sessions"]'), progressData?.weeks);
-  bindProgressChart(root.querySelector('[data-progress-series="cardio"]'), progressData?.cardio?.weeks, true);
+  const period = root.querySelector("[data-progress-period]");
+  if (!period) return;
+  period.onchange = () => {
+    progressMonths = Number(period.value);
+    renderPrs();
+    root.querySelector("[data-progress-period]")?.focus({preventScroll: true});
+  };
+  bindProgressChart(root.querySelector('[data-progress-series="sessions"]'), progressVisibleWeeks(progressData.weeks));
+  bindProgressChart(
+    root.querySelector('[data-progress-series="cardio"]'),
+    progressVisibleWeeks(progressData.cardio?.weeks),
+    true
+  );
 }
 function bindProgressChart(series, weeks, cardio = false) {
   const chart = series?.querySelector(".progress-chart"),

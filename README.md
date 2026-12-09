@@ -6,6 +6,8 @@ myFitFactory (anciennement FitFactory, et avant CFPlanner) est une application w
 
 Sur l’application, créez un compte, ajoutez un programme et ses WOD, puis enregistrez vos entraînements dans **Séances** et vos records dans **PR**. [Guide d’utilisation](docs/utilisation.md)
 
+Dans **Mon fitness → Forme → Progression**, les courbes montrent les séances et les expositions cardio intenses par semaine sur 3, 6 ou 12 mois (6 mois par défaut). **Bilans** présente le détail d’un mois à la fois.
+
 ### Développement et déploiement
 
 Avec Node.js 22.12 ou une version ultérieure compatible, installez les outils du projet et initialisez la D1 locale.
