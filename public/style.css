@@ -4525,6 +4525,15 @@ button:disabled {
   margin: 14px 0 0;
   font-size: 13px;
 }
+#reportbody h3 + .progress-tiles {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  overflow-wrap: anywhere;
+}
+#reportbody h3 + .progress-tiles,
+#reportbody h3 + .report-list-items,
+#reportcomment {
+  margin-top: 10px;
+}
 #reportbody .report-line + .progress-period {
   margin: 5px 0 8px;
 }
@@ -4546,9 +4555,8 @@ button:disabled {
 }
 .report-comment {
   margin: 0 0 10px;
-  padding: 10px 12px;
+  padding-left: 10px;
   border-left: 3px solid var(--chart-mark);
-  background: var(--content-bg);
   font-size: 14px;
   line-height: 1.5;
 }

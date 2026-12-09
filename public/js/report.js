@@ -88,8 +88,8 @@ const reportNutritionNumber = new Intl.NumberFormat("fr-FR", {maximumFractionDig
   reportNutritionDay = d => d.slice(8) + "/" + d.slice(5, 7);
 function renderReportNutrition(nutrition) {
   if (!nutrition) return "";
-  const heading = '<h4 class="progress-title">Alimentation</h4>';
-  if (!nutrition.days_logged) return heading + '<p class="muted">Aucun repas enregistré ce mois-ci.</p>';
+  if (!nutrition.days_logged)
+    return '<section class="form-block"><h3>Alimentation</h3><p class="muted">Aucun repas enregistré ce mois-ci.</p></section>';
   const {averages, weeks} = nutrition,
     max = Math.max(1, ...weeks.map(w => w.avg_kcal ?? 0)),
     tiles = [
@@ -109,22 +109,23 @@ function renderReportNutrition(nutrition) {
           : `<span class="progress-track" aria-hidden="true"><span class="progress-fill" style="width:${(w.avg_kcal / max) * 100}%"></span></span><strong>${reportNutritionNumber.format(Math.round(w.avg_kcal))} kcal</strong>`
       }</div>`
   );
-  return (
-    heading +
-    `<p class="report-line">${nutrition.days_logged}/${nutrition.days_elapsed} jours avec au moins un repas saisi · ${nutrition.meals} repas</p>
+  return `<section class="form-block">
+    <h3>Alimentation</h3>
+    <p class="report-line">${nutrition.days_logged}/${nutrition.days_elapsed} jours avec au moins un repas saisi · ${nutrition.meals} repas</p>
     <p class="progress-period">Moyennes par jour avec saisie, y compris les journées partiellement renseignées.</p>
     <div class="progress-tiles report-nutrition-tiles">${tiles.join("")}</div>
-    <h5 class="progress-title">Par semaine · kcal par jour avec saisie</h5>
-    <div class="report-nutrition-weeks">${bars.join("")}</div>`
-  );
+    <h4 class="progress-title">Par semaine · kcal par jour avec saisie</h4>
+    <div class="report-nutrition-weeks">${bars.join("")}</div>
+  </section>`;
 }
 function renderMonthlyReport(r) {
   const list = (title, items) =>
-    items.length ? `<h4 class="progress-title">${title}</h4><ul class="report-list-items">${items.join("")}</ul>` : "";
+    items.length
+      ? `<section class="form-block"><h3>${title}</h3><ul class="report-list-items">${items.join("")}</ul></section>`
+      : "";
   $("#reportbody").innerHTML =
     (r.complete ? "" : '<p class="hint">Mois en cours : le bilan évolue jusqu’à la fin du mois.</p>') +
-    `<div class="progress-tiles"><div><strong>${r.total}</strong><span>séance${r.total > 1 ? "s" : ""}</span></div><div><strong>${r.active_weeks}/${r.weeks}</strong><span>semaines actives</span></div><div><strong>${r.days}</strong><span>jour${r.days > 1 ? "s" : ""} d’entraînement</span></div></div>` +
-    renderReportNutrition(r.nutrition) +
+    `<section class="form-block"><h3>Entraînement</h3><div class="progress-tiles"><div><strong>${r.total}</strong><span>séance${r.total > 1 ? "s" : ""}</span></div><div><strong>${r.active_weeks}/${r.weeks}</strong><span>semaines actives</span></div><div><strong>${r.days}</strong><span>jour${r.days > 1 ? "s" : ""} d’entraînement</span></div></div>` +
     (r.total
       ? renderCardioStats(r.cardio) +
         `<h4 class="progress-title">Répartition</h4>${progressBars(PROGRESS_SOURCES.map(([keys, label]) => ({label, value: progressSourceCount(r.by_source, keys)})))}` +
@@ -132,6 +133,11 @@ function renderMonthlyReport(r) {
           ? `<h4 class="progress-title">Mouvements les plus travaillés</h4>${progressBars(r.movements.slice(0, 6).map(m => ({label: m.name, value: m.count})))}`
           : "")
       : '<p class="muted">Aucune séance ce mois-ci.</p>') +
+    (r.box_scores
+      ? `<p class="report-line">${r.box_scores} score${r.box_scores > 1 ? "s" : ""} saisi${r.box_scores > 1 ? "s" : ""} sur des WOD de la box.</p>`
+      : "") +
+    "</section>" +
+    renderReportNutrition(r.nutrition) +
     list(
       "À reprendre",
       r.to_resume.map(
@@ -152,10 +158,7 @@ function renderMonthlyReport(r) {
           `<li>${esc(b.name)} : <b>${esc(benchmarkScoreLabel(benchmarkFor(b.benchmark_id), b.value))}</b> ${Number(b.scaled) ? "Scaled" : "Rx"} <small class="muted">· ${fmt(b.result_date)}</small></li>`
       )
     ) +
-    (r.box_scores
-      ? `<p class="report-line">${r.box_scores} score${r.box_scores > 1 ? "s" : ""} saisi${r.box_scores > 1 ? "s" : ""} sur des WOD de la box.</p>`
-      : "") +
-    `<h4 class="progress-title">Le mot du coach</h4><div id="reportcomment">${
+    `<section class="form-block"><h3>Le mot du coach</h3><div id="reportcomment">${
       r.comment ? `<p class="report-comment">${esc(r.comment)}</p>` : ""
     }${
       reportMonths?.ai && r.total
@@ -163,7 +166,7 @@ function renderMonthlyReport(r) {
         : r.comment
           ? ""
           : '<p class="muted">Pas de commentaire.</p>'
-    }</div>`;
+    }</div></section>`;
   bindProgressChart($("#reportbody [data-progress-series='cardio']"), r.cardio?.weeks, true);
   const button = $("#reportcommentbtn");
   if (button)
