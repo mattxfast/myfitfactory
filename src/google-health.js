@@ -50,7 +50,19 @@ export async function googleHealth(r, e, userId) {
   const url = new URL(r.url),
     action = url.pathname.slice("/api/google-health/".length);
   const fail = (status = 400) => json({error: "Connexion Google Health à vérifier."}, status);
-  if (e.GH_ORIGIN !== url.origin || url.protocol !== "https:") return fail(404);
+  const configuration = message => json({error: message}, 503);
+  if (!e.HEALTH_DB || e.HEALTH_DB === e.DB) return configuration("Base privée HEALTH_DB indisponible.");
+  if (!e.GH_CLIENT_ID || !e.GH_CLIENT_SECRET) return configuration("Identifiants OAuth incomplets.");
+  if (e.GH_ORIGIN?.trim().replace(/\/$/, "") !== url.origin || url.protocol !== "https:")
+    return configuration("Adresse du site différente de GH_ORIGIN. Vérifie le domaine utilisé.");
+  let key;
+  try {
+    const bytes = unb64(e.GH_KEY.trim());
+    if (bytes.length !== 32) throw new Error();
+    key = await crypto.subtle.importKey("raw", bytes, {name: "AES-GCM"}, false, ["encrypt", "decrypt"]);
+  } catch {
+    return configuration("GH_KEY doit contenir 32 octets encodés en base64.");
+  }
   const sql = (q, ...args) => e.HEALTH_DB.prepare(q).bind(userId, ...args);
   const redirect_uri = url.origin + callback;
   const back = ok =>
@@ -63,7 +75,6 @@ export async function googleHealth(r, e, userId) {
       },
     });
   try {
-    const key = await crypto.subtle.importKey("raw", unb64(e.GH_KEY), {name: "AES-GCM"}, false, ["encrypt", "decrypt"]);
     const options = iv => ({name: "AES-GCM", iv, additionalData: enc.encode("google-health:" + userId)});
     if (action === "status" && r.method === "GET") {
       const row = await sql("SELECT connected_at FROM google_health WHERE user_id=?").first();
@@ -143,6 +154,7 @@ export async function googleHealth(r, e, userId) {
     const result = await tokenRequest(e, {grant_type: "refresh_token", refresh_token: token});
     return result ? json(await diagnostic(result.access_token)) : fail(409);
   } catch {
+    if (action === "status") return configuration("Impossible de lire la base privée HEALTH_DB.");
     return action === "callback" ? back(false) : fail(502);
   }
 }

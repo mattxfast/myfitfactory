@@ -3247,7 +3247,7 @@ async function api(r, e, p, ctx = null, apiUser = null) {
     }
     if (r.method === "POST" && (m = p.match(/^\/api\/admin\/users\/([\w-]+)\/reset-link$/))) {
       const target = await e.DB.prepare("SELECT id FROM users WHERE id=? AND is_active=1").bind(m[1]).first();
-      if (!target || (target.id === e.ENERGY_OWNER_USER_ID && target.id !== u.id))
+      if (!target || (target.id === e.ENERGY_OWNER_USER_ID?.trim() && target.id !== u.id))
         return json({error: "Utilisateur introuvable ou inactif."}, 404);
       return json({ok: true, link: await createResetLink(e, target.id, new URL(r.url).origin), minutes: RESET_MINUTES});
     }

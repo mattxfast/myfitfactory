@@ -56,16 +56,7 @@ export async function me(r, e) {
     .first();
 }
 export function personalEnergy(e, id) {
-  return (
-    !!id &&
-    id === e.ENERGY_OWNER_USER_ID &&
-    !!e.HEALTH_DB &&
-    e.HEALTH_DB !== e.DB &&
-    !!e.GH_CLIENT_ID &&
-    !!e.GH_CLIENT_SECRET &&
-    !!e.GH_KEY &&
-    !!e.GH_ORIGIN
-  );
+  return typeof id === "string" && !!id && id === e.ENERGY_OWNER_USER_ID?.trim();
 }
 async function session(id, email, e) {
   const t = b64(crypto.getRandomValues(new Uint8Array(32))),

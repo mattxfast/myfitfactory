@@ -349,10 +349,19 @@ function clearGoogleHealth() {
 }
 async function loadGoogleHealth() {
   clearGoogleHealth();
-  if (!user?.private_energy) return;
+  if (!user?.id) return;
   const owner = user.id,
     version = healthVersion,
-    active = () => version === healthVersion && user?.id === owner && user.private_energy;
+    active = () => version === healthVersion && user?.id === owner;
+  if (!user.private_energy) {
+    try {
+      const fresh = await sendApi("/me", "GET");
+      if (!active() || fresh.user?.id !== owner || !fresh.user.private_energy) return;
+      user.private_energy = true;
+    } catch {
+      return;
+    }
+  }
   const failed = location.hash === "#health-error";
   const status = $("#health-status"),
     action = $("#health-action"),
@@ -360,13 +369,26 @@ async function loadGoogleHealth() {
     results = $("#health-results");
   const request = path => sendApi("/google-health/" + path, path === "status" ? "GET" : "POST", null, 30000);
   let state;
+  $("#health-panel").hidden = false;
+  status.textContent = "Vérification de la connexion…";
+  action.disabled = true;
+  remove.hidden = true;
   try {
     state = await request("status");
-  } catch {
+  } catch (error) {
+    if (!active()) return;
+    if ([401, 403, 404].includes(error.status)) {
+      clearGoogleHealth();
+      return;
+    }
+    status.textContent =
+      error.status === 503 ? error.message : "Service indisponible. Vérifie ta connexion puis réessaie.";
+    action.textContent = "Réessayer";
+    action.disabled = false;
+    action.onclick = () => loadGoogleHealth();
     return;
   }
   if (!active()) return;
-  $("#health-panel").hidden = false;
   const update = connected => {
     state.connected = connected;
     remove.hidden = !connected;

@@ -81,8 +81,16 @@ test("OAuth lié à la session, usage unique, chiffrement et diagnostic sans mes
   }
   const health = e.HEALTH_DB;
   e.HEALTH_DB = e.DB;
-  assert.equal((await call("connect")).status, 404);
+  assert.equal((await call("connect")).status, 503);
   e.HEALTH_DB = health;
+  const validKey = e.GH_KEY;
+  e.GH_KEY = "abc";
+  assert.equal((await call("status", "a", "1", "GET")).status, 503);
+  assert.equal((await call("status", "b", "1", "GET")).status, 404);
+  e.GH_KEY = validKey;
+  e.GH_ORIGIN = origin + "/";
+  e.ENERGY_OWNER_USER_ID = " a ";
+  assert.deepEqual(await (await call("status", "a", "1", "GET")).json(), {connected: false});
   const auth = new URL((await (await call("connect")).json()).url);
   const scope = auth.searchParams.get("scope");
   assert.equal(scope.split(" ").filter(s => s.endsWith(".readonly")).length, 3);
