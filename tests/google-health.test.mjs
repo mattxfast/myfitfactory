@@ -110,6 +110,8 @@ test("OAuth lié à la session, usage unique, chiffrement et diagnostic sans mes
         assert.equal(form.get("code"), "example");
         assert.equal(form.get("code_verifier").length, 43);
       }
+      if (fault === "expired") return Response.json({error: "invalid_grant"}, {status: 400});
+      if (fault === "rotate") return Response.json({access_token: "access", refresh_token: "replacement"});
       if (fault === "network") throw new Error("secret");
       if (fault === "html") return new Response("secret", {status: 502});
       if (fault === "unknown" || fault === "invalid_request")
@@ -136,6 +138,12 @@ test("OAuth lié à la session, usage unique, chiffrement et diagnostic sans mes
       if (fault === "busy") return new Response(null, {status: 503});
       if (linked && attempts === 1) return new Response(null, {status: 401});
       return linked ? Response.json({healthUserId: "example"}) : new Response(null, {status: 400});
+    }
+    if (fault === "partial") {
+      if (url.includes("/steps/")) throw Error("private-data");
+      if (url.includes("/heart-rate/")) return new Response("private-data", {status: 400});
+      if (url.includes("/daily-resting-heart-rate/")) return Response.json({});
+      if (url.includes("/heart-rate-variability/")) return new Response("invalid");
     }
     return Response.json({dataPoints: [{value: "private-data"}]});
   });
@@ -179,6 +187,30 @@ test("OAuth lié à la session, usage unique, chiffrement et diagnostic sans mes
   const data = await (await call("diagnostic")).json();
   assert.equal(data.samples.sleep, true);
   assert.ok(!JSON.stringify(data).includes("private-data"));
+  fault = "partial";
+  const partial = await (await call("diagnostic")).json();
+  assert.equal(partial.samples.sleep, true);
+  assert.equal(partial.samples["daily-resting-heart-rate"], false);
+  assert.equal(partial.samples.steps, null);
+  assert.equal(partial.errors.steps, "Service injoignable");
+  assert.equal(partial.errors["heart-rate"], "HTTP 400");
+  assert.equal(partial.errors["heart-rate-variability"], "Réponse illisible");
+  assert.ok(!JSON.stringify(partial).includes("private-data"));
+  for (const [mode, status] of [
+    ["expired", 409],
+    ["network", 502],
+    ["client", 502],
+  ]) {
+    fault = mode;
+    assert.equal((await call("diagnostic")).status, status);
+  }
+  fault = "rotate";
+  const previous = db.prepare("SELECT secret FROM google_health").get().secret;
+  assert.equal((await call("diagnostic")).status, 200);
+  const nextSecret = db.prepare("SELECT secret FROM google_health").get().secret;
+  assert.notEqual(nextSecret, previous);
+  assert.ok(!nextSecret.includes("replacement"));
+  fault = "";
   assert.equal((await (await call("disconnect")).json()).revoked, true);
   assert.equal((await call("diagnostic")).status, 409);
   db.close();

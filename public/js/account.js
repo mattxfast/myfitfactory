@@ -509,8 +509,10 @@ async function loadGoogleHealth() {
         if (!data.revoked) status.textContent = "Déconnecté ici. Vérifie aussi les accès dans ton compte Google.";
         return;
       }
+      const count = Object.values(data.samples).filter(v => typeof v === "boolean").length;
       status.textContent =
-        "Présence sur les dernières 24 h. Pour les deux indicateurs quotidiens, hier et aujourd’hui en UTC. Vérifié le " +
+        count +
+        " indicateurs vérifiés sur 6. Dernières 24 h ou, pour les valeurs quotidiennes, hier et aujourd’hui en UTC. Vérifié le " +
         new Date(data.end).toLocaleString("fr-FR");
       for (const [key, label] of Object.entries(labels)) {
         const item = document.createElement("li"),
@@ -518,14 +520,28 @@ async function loadGoogleHealth() {
         const name = document.createElement("span"),
           detail = document.createElement("strong");
         name.textContent = label;
-        detail.textContent = value == null ? "Lecture impossible" : value ? "Disponible" : "Aucune donnée";
+        detail.textContent =
+          value == null ? data.errors?.[key] || "Lecture impossible" : value ? "Disponible" : "Aucune donnée";
         item.append(name, detail);
         results.append(item);
       }
-    } catch {
-      if (active())
-        status.textContent =
-          "Vérification impossible. Vérifie le réseau et les autorisations Google. Si elles ont expiré, déconnecte puis reconnecte le compte.";
+    } catch (error) {
+      if (!active()) return;
+      if (error.status === 401) {
+        status.textContent = "Session myFitFactory expirée. Reconnecte-toi à myFitFactory.";
+        return;
+      }
+      if (error.status === 403 || error.status === 404) {
+        clearGoogleHealth();
+        return;
+      }
+      if (path === "diagnostic" && error.status === 409) {
+        update(false);
+        action.textContent = "Reconnecter Google Health";
+      }
+      status.textContent = error.offline
+        ? "Délai dépassé ou réseau indisponible. Réessaie sans déconnecter ton compte."
+        : error.message || "Diagnostic indisponible.";
     } finally {
       if (active()) action.disabled = remove.disabled = false;
     }

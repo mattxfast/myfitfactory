@@ -31,7 +31,7 @@ const tokenErrors = new Set([
   "deleted_client",
 ]);
 async function tokenRequest(e, params) {
-  const fail = reason => (params.grant_type === "authorization_code" ? {failure: reason} : null);
+  const fail = reason => ({failure: reason});
   let res;
   try {
     const body = new URLSearchParams({
@@ -43,6 +43,7 @@ async function tokenRequest(e, params) {
       method: "POST",
       redirect: "manual",
       headers: {"Content-Type": "application/x-www-form-urlencoded", Accept: "application/json"},
+      signal: AbortSignal.timeout(8000),
       body: body.toString(),
     });
   } catch {
@@ -84,7 +85,7 @@ async function verifyHealth(e, result) {
     const renewed = await tokenRequest(e, {grant_type: "refresh_token", refresh_token: result.refresh_token}).catch(
       () => null
     );
-    if (!renewed) return issue;
+    if (!renewed?.access_token) return issue;
     if (renewed.refresh_token) result.refresh_token = renewed.refresh_token;
     return identityCheck(renewed.access_token);
   }
@@ -97,26 +98,66 @@ async function verifyHealth(e, result) {
 async function diagnostic(access) {
   const end = new Date().toISOString(),
     start = new Date(Date.parse(end) - 86400000).toISOString();
-  const samples = {};
-  for (const [type, field] of Object.entries(fields)) {
-    const url = new URL("https://health.googleapis.com/v4/users/me/dataTypes/" + type + "/dataPoints");
-    const daily = field.endsWith(".date");
-    const from = daily ? start.slice(0, 10) : start,
-      to = daily ? new Date(Date.parse(end) + 86400000).toISOString().slice(0, 10) : end;
-    url.searchParams.set("filter", field + ' >= "' + from + '" AND ' + field + ' < "' + to + '"');
-    url.searchParams.set("pageSize", "1");
-    const res = await fetch(url, {
-      headers: {Authorization: "Bearer " + access, Accept: "application/json"},
-      redirect: "error",
-    });
-    if (!res.ok) {
+  const samples = {},
+    errors = {};
+  // Une panne isolée ne doit pas masquer les autres mesures.
+  await Promise.all(
+    Object.entries(fields).map(async ([type, field]) => {
       samples[type] = null;
-      continue;
-    }
-    const data = await res.json();
-    samples[type] = !!data.dataPoints?.length;
-  }
-  return {end, samples};
+      const url = new URL("https://health.googleapis.com/v4/users/me/dataTypes/" + type + "/dataPoints");
+      const daily = field.endsWith(".date");
+      const from = daily ? start.slice(0, 10) : start,
+        to = daily ? new Date(Date.parse(end) + 86400000).toISOString().slice(0, 10) : end;
+      url.searchParams.set("filter", field + ' >= "' + from + '" AND ' + field + ' < "' + to + '"');
+      url.searchParams.set("pageSize", "1");
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          const res = await fetch(url.toString(), {
+            headers: {Authorization: "Bearer " + access, Accept: "application/json"},
+            redirect: "manual",
+            signal: AbortSignal.timeout(7000),
+          });
+          const data = await res.json().catch(() => null);
+          if (!res.ok) {
+            if (!attempt && res.status >= 500) {
+              await new Promise(resolve => setTimeout(resolve, 500));
+              continue;
+            }
+            errors[type] = "HTTP " + res.status;
+          } else if (
+            !data ||
+            typeof data !== "object" ||
+            Array.isArray(data) ||
+            data.error ||
+            (data.dataPoints !== undefined && !Array.isArray(data.dataPoints))
+          ) {
+            errors[type] = "Réponse illisible";
+          } else samples[type] = !!data.dataPoints?.length;
+          return;
+        } catch {
+          if (attempt) errors[type] = "Service injoignable";
+        }
+      }
+    })
+  );
+  return {end, samples, errors};
+}
+function refreshFailure(reason) {
+  if (reason === "grant")
+    return json(
+      {
+        error: "Google a refusé le renouvellement (invalid_grant). Reconnecte ton compte Google Health.",
+        reconnect: true,
+      },
+      409
+    );
+  if (reason === "client")
+    return json(
+      {error: "Renouvellement refusé par Google (invalid_client). Vérifie les identifiants OAuth du Worker."},
+      502
+    );
+  const msg = reason === "network" ? "service Google injoignable" : reason.replace("http-", "HTTP ");
+  return json({error: "Renouvellement du jeton impossible — " + msg + ". La connexion est conservée."}, 502);
 }
 export async function googleHealth(r, e, userId) {
   if (!personalEnergy(e, userId)) return json({error: "Introuvable."}, 404);
@@ -218,9 +259,11 @@ export async function googleHealth(r, e, userId) {
       return json({url: "https://accounts.google.com/o/oauth2/v2/auth?" + params});
     }
     if (!["disconnect", "diagnostic"].includes(action)) return fail(404);
+    stage = "database";
     const row = await sql("SELECT secret FROM google_health WHERE user_id=?").first();
     if (action === "disconnect") await sql("DELETE FROM google_health WHERE user_id=?").run();
     if (!row?.secret) return action === "disconnect" ? json({revoked: false}) : fail(409);
+    stage = "decrypt";
     const [iv, cipher] = row.secret.split(".");
     const token = new TextDecoder().decode(await crypto.subtle.decrypt(options(unb64(iv)), key, unb64(cipher)));
     if (action === "disconnect") {
@@ -231,9 +274,36 @@ export async function googleHealth(r, e, userId) {
       });
       return json({revoked: res.ok});
     }
+    stage = "renew";
     const result = await tokenRequest(e, {grant_type: "refresh_token", refresh_token: token});
-    return result ? json(await diagnostic(result.access_token)) : fail(409);
+    if (result.failure) return refreshFailure(result.failure);
+    if (result.refresh_token && result.refresh_token !== token) {
+      stage = "rotation";
+      const nonce = crypto.getRandomValues(new Uint8Array(12));
+      const encrypted =
+        b64(nonce) + "." + b64(await crypto.subtle.encrypt(options(nonce), key, enc.encode(result.refresh_token)));
+      const saved = await e.HEALTH_DB.prepare("UPDATE google_health SET secret=? WHERE user_id=? AND secret=?")
+        .bind(encrypted, userId, row.secret)
+        .run();
+      if (saved.meta.changes !== 1) return fail(409);
+    }
+    stage = "read";
+    return json(await diagnostic(result.access_token));
   } catch {
+    if (action === "diagnostic")
+      return json(
+        {
+          error:
+            {
+              database: "Impossible de lire la connexion dans la base privée.",
+              decrypt: "Impossible de déchiffrer la connexion. Vérifie que GH_KEY n’a pas changé.",
+              renew: "Échec de la demande de renouvellement.",
+              rotation: "Impossible de sauvegarder le jeton renouvelé.",
+              read: "La préparation du diagnostic a échoué.",
+            }[stage] || "Diagnostic indisponible.",
+        },
+        502
+      );
     if (action === "status") return configuration("Impossible de lire la base privée HEALTH_DB.");
     return action === "callback" ? back(false) : fail(502);
   }
