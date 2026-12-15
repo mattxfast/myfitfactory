@@ -4080,6 +4080,27 @@ button:disabled {
   flex-basis: 100%;
   margin: 0;
 }
+#health-status,
+#health-results {
+  flex-basis: 100%;
+  margin: 0;
+  padding: 0;
+  font-size: 13px;
+}
+#health-results:empty {
+  display: none;
+}
+#health-results li {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--content-border);
+}
+#health-remove {
+  margin: 0 auto;
+}
 /* Rappels (profil) : interrupteur et choix en pastilles (pas de liste déroulante) */
 #remindercard,
 #boxcard {

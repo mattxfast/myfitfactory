@@ -429,8 +429,11 @@ async function loadGoogleHealth() {
       for (const [key, label] of Object.entries(labels)) {
         const item = document.createElement("li"),
           value = data.samples[key];
-        item.textContent =
-          label + " — " + (value == null ? "lecture impossible" : value ? "disponible" : "aucune donnée");
+        const name = document.createElement("span"),
+          detail = document.createElement("strong");
+        name.textContent = label;
+        detail.textContent = value == null ? "Lecture impossible" : value ? "Disponible" : "Aucune donnée";
+        item.append(name, detail);
         results.append(item);
       }
     } catch {
