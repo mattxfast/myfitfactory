@@ -20,15 +20,26 @@ export async function collect(access, start, end) {
   await Promise.all(
     ["heart-rate", "steps", "sleep", "daily-resting-heart-rate", "daily-heart-rate-variability"].map(async type => {
       const daily = type.startsWith("daily");
-      const rows = await points(access, type, daily ? start : iso(a), daily ? end : iso(b));
+      let rows;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          rows = await points(access, type, daily ? start : iso(a), daily ? end : iso(b));
+          break;
+        } catch (err) {
+          if (attempt || / 4\d\d$/.test(err.message))
+            throw new Error(/^[-a-z]+ (\d{3}|pagination)$/.test(err.message) ? err.message : type + " réseau");
+        }
+      }
       for (const p of rows) {
         if (daily) {
           const x = p.dailyRestingHeartRate || p.dailyHeartRateVariability;
+          if (!x?.date) throw new Error(type + " format");
           const {year, month, day} = x.date;
-          const entry = days[iso(Date.UTC(year, month - 1, day)).slice(0, 10)];
+          const entry = days[typeof x.date === "string" ? x.date : iso(Date.UTC(year, month - 1, day)).slice(0, 10)];
           const v = Number(x.beatsPerMinute ?? x.averageHeartRateVariabilityMilliseconds);
           if (entry && v > 0) entry[p.dailyRestingHeartRate ? "rest" : "hrv"] = v;
         } else if (type === "sleep") {
+          if (!p.sleep?.interval?.endTime) throw new Error(type + " format");
           const s = p.sleep,
             from = Date.parse(s.interval.startTime),
             to = Date.parse(s.interval.endTime);
@@ -38,6 +49,7 @@ export async function collect(access, start, end) {
             entry.sleep.push([from, to, Number.isFinite(minutes) ? Math.min(minutes, (to - from) / 60000) : null]);
           }
         } else {
+          if (!Number.isFinite(Date.parse(p.startTime))) throw new Error(type + " format");
           const t = Date.parse(p.startTime),
             entry = days[localDay(t)];
           const v = Number(p.heartRate?.beatsPerMinuteAvg ?? p.steps?.countSum);
@@ -79,11 +91,14 @@ export async function importHealth(e) {
     db
       .prepare("UPDATE energy_import SET cursor=?,locked=0,error=? WHERE user_id=? AND locked=?")
       .bind(cursor, error, id, lock);
+  let stage = "Connexion";
   try {
     const auth = await healthAccess(e, id);
     if (!auth) throw new Error("OAuth");
     const end = [job.until_day, shift(job.cursor, 5)].sort()[0];
+    stage = "Lecture";
     const days = await collect(auth.access, job.cursor, end);
+    stage = "Enregistrement";
     await db.batch([
       ...Object.entries(days).map(([day, data]) =>
         db
@@ -97,7 +112,7 @@ export async function importHealth(e) {
   } catch (err) {
     await finish(
       job.cursor,
-      /^(OAuth|[a-z-]+ (\d{3}|pagination))$/.test(err.message) ? err.message : "Import interrompu"
+      /^(OAuth|[a-z-]+ (\d{3}|pagination|réseau|format))$/.test(err.message) ? err.message : stage
     ).run();
   }
 }

@@ -253,6 +253,8 @@ function readWodFields(container, parts, content) {
   return updated.every((part, i) => part.text === original[i].text) ? content : wodText(updated);
 }
 function showAuth() {
+  clearEnergy();
+  $("#energy-tab").hidden = true;
   clearGoogleHealth();
   clearApiKeyView();
   applyTheme();
@@ -319,6 +321,7 @@ function renderUserbar() {
   };
 }
 function showApp() {
+  $("#energy-tab").hidden = !user?.private_energy;
   $("#auth").hidden = true;
   applyTheme(themePreference());
   $("#dashboard").hidden = false;

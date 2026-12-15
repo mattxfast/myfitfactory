@@ -1,7 +1,7 @@
 // FitFactory — service worker : rend l'application installable et utilisable hors connexion.
 // Stratégie « réseau d'abord » : la dernière version publiée est toujours servie quand le réseau répond ;
 // le cache ne sert que de secours hors connexion. Les appels /api/ ne sont jamais mis en cache.
-const CACHE = "fitfactory-v107";
+const CACHE = "fitfactory-v108";
 const SHELL = [
   "/",
   "/index.html",
@@ -30,6 +30,7 @@ const SHELL = [
   "/js/account.js",
   "/js/coach.js",
   "/js/ui.js",
+  "/js/energy.js",
   "/js/boot.js",
   "/style.css",
   "/manifest.webmanifest",

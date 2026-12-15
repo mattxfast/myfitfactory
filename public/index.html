@@ -177,6 +177,12 @@
               <path d="M12 13.5V9.5M10 2.5h4M18.4 6.6l1.6-1.6" /></svg
             ><span class="navtab-label">Chrono</span>
           </button>
+          <button class="navtab" data-view="health" id="energy-tab" hidden aria-label="Santé" title="Santé">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 21 3 12C-2 5 7 0 12 6c5-6 14-1 9 6Z" />
+              <path d="M4 12h5l2-4 3 8 2-4h4" /></svg
+            ><span class="navtab-label">Santé</span>
+          </button>
         </nav>
         <nav class="navtabs" id="adminnav" aria-label="Administration" hidden>
           <button class="navtab active" data-admin-page="users" aria-label="Utilisateurs" title="Utilisateurs">
@@ -280,6 +286,7 @@
             ><button id="newprogram" class="primary">＋ Nouveau programme</button>
           </div>
         </section>
+        <section id="view-health" hidden aria-label="Santé personnelle"></section>
         <section id="view-prs" hidden>
           <div id="prcards" class="pr-grid"></div>
         </section>
@@ -1813,6 +1820,7 @@
     <script src="/js/account.js"></script>
     <script src="/js/coach.js"></script>
     <script src="/js/ui.js"></script>
+    <script src="/js/energy.js"></script>
     <script src="/js/boot.js"></script>
   </body>
 </html>

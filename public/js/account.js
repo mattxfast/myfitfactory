@@ -359,6 +359,7 @@ async function loadGoogleHealth() {
       const fresh = await sendApi("/me", "GET");
       if (!active() || fresh.user?.id !== owner || !fresh.user.private_energy) return;
       user.private_energy = true;
+      $("#energy-tab").hidden = false;
     } catch {
       return;
     }

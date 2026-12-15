@@ -1,3 +1,4 @@
+import {health} from "./health.js";
 import {importHealth} from "./health-import.js";
 import {googleHealth} from "./google-health.js";
 import {
@@ -2410,6 +2411,7 @@ async function coachingContext(r, e, userId) {
     };
   });
   return json({
+    ...(await health(r, e, userId, PR_SELECT, true).catch(() => ({}))),
     reference_date: date,
     time_zone: timeZone,
     active_program_ids: active.map(p => p.id),
@@ -3015,6 +3017,7 @@ async function api(r, e, p, ctx = null, apiUser = null) {
   const adminEmail = ownerEmail(e);
   const u = apiUser || (await me(r, e));
   if (!u) return json({error: "Connexion requise."}, 401);
+  if (p === "/api/health") return apiUser ? json({error: "Introuvable."}, 404) : health(r, e, u.id, PR_SELECT);
   if (p.startsWith("/api/google-health/")) {
     if (apiUser) return json({error: "Introuvable."}, 404);
     return googleHealth(r, e, u.id);

@@ -6,3 +6,120 @@ test("Santé : jours parisiens et isolation", async () => {
   assert.equal(localDay(midnight("2026-03-29")), "2026-03-29");
   await importHealth({HEALTH_DB: {}});
 });
+import {replay, workout} from "../src/energy.js";
+import {health} from "../src/health.js";
+import {DatabaseSync} from "node:sqlite";
+import {readFileSync} from "node:fs";
+const day = "2026-10-10",
+  t = midnight(day);
+function sample(hours = 8) {
+  const hr = {},
+    steps = {};
+  for (let i = 0; i < 96; i++) {
+    hr[t + i * 900000] = 80;
+    steps[t + i * 900000] = 15;
+  }
+  return {day, hr, steps, rest: 60, sleep: [[t, t + hours * 3600000, hours * 60]]};
+}
+test("Sommeil, bureau, effort unique, absence, recalcul et continuité", () => {
+  const calc = d => replay([d], day)[0];
+  const good = calc(sample()),
+    short = calc(sample(4));
+  assert.ok(good.wake > short.wake && good.wake < 100 && good.score < good.wake);
+  assert.equal(calc({day}).score, null);
+  assert.equal(calc({day, hr: {[t]: 70}}).score, null);
+  const force = workout(
+    {started_at: new Date(t + 43200000).toISOString(), duration_minutes: 60},
+    {total_tonnage_kg: 6000, movements: [{movement_name: "Squat", relative_1rm_pct: 90}]}
+  );
+  for (const session of [force, {...force, intensity: 1.6}, {...force, minutes: 120, intensity: 1}]) {
+    const sport = calc({...sample(), workouts: [session]});
+    assert.ok(sport.score < good.score && sport.muscles.Jambes < 100);
+    assert.deepEqual(calc({...sample(), workouts: [session, session]}).score, sport.score);
+  }
+  const next = "2026-10-11",
+    a = midnight(next);
+  const second = replay([sample(), {day: next, sleep: [[a, a + 28800000, 480]]}], next)[1];
+  assert.ok(Math.abs(second.points[0].value - good.score) <= 2);
+  assert.deepEqual(calc(sample()), good);
+});
+test("Santé : opt-in, isolation, import borné, ressenti et effacement", async () => {
+  const db = new DatabaseSync(":memory:");
+  for (const name of ["0001_google_health", "0002_energy"])
+    db.exec(readFileSync("health-migrations/" + name + ".sql", "utf8"));
+  db.exec("INSERT INTO google_health(user_id,secret) VALUES('a','mock')");
+  const e = {
+    ENERGY_OWNER_USER_ID: "a",
+    HEALTH_DB: {
+      prepare: q => ({
+        bind: (...args) => {
+          const s = db.prepare(q);
+          return {
+            first: () => s.get(...args),
+            all: () => ({results: s.all(...args)}),
+            run: () => ({meta: s.run(...args)}),
+          };
+        },
+      }),
+      batch: arr => arr.map(x => x.run()),
+    },
+    DB: {prepare: () => ({bind: () => ({all: () => ({results: []})})})},
+  };
+  const call = (b, id = "a", coach = false) =>
+    health(
+      new Request("https://example.org/api/health?day=" + day, b ? {method: "POST", body: JSON.stringify(b)} : {}),
+      e,
+      id,
+      "",
+      coach
+    );
+  assert.equal((await call(null, "b")).status, 404);
+  assert.equal((await call({action: "sync", from: "2026-01-01", to: day})).status, 400);
+  assert.equal((await call({action: "sync", from: day, to: day})).status, 200);
+  assert.deepEqual(await call(null, "a", true), {});
+  assert.equal((await call({action: "feedback", day, fatigue: 3, stress: 5, soreness: 1})).status, 200);
+  db.prepare("INSERT INTO energy_days VALUES(?,?,?,?)").run("a", day, JSON.stringify(sample()), 1);
+  const result = await (await call()).json();
+  assert.equal(result.history.length, 90);
+  assert.equal(result.history.at(-1).feedback.stress, 5);
+  assert.equal(result.meta.latest, day);
+  await call({action: "options", automatic: false, coach: true});
+  assert.ok((await call(null, "a", true)).energy_reserve);
+  await call({action: "erase"});
+  assert.equal((await (await call()).json()).meta.latest, null);
+});
+import {collect} from "../src/health-import.js";
+test("Google Health v4 : agrégats, pagination, heures de Paris et doublons", async context => {
+  const startTime = new Date(t).toISOString();
+  context.mock.method(globalThis, "fetch", async (url, init) => {
+    const kind = url.split("/dataTypes/")[1].split("/")[0];
+    if (init.method === "POST") {
+      const req = JSON.parse(init.body);
+      assert.equal(req.range.startTime, startTime);
+      assert.equal(req.windowSize, "900s");
+      return Response.json({
+        rollupDataPoints: [
+          {startTime, ...(kind === "heart-rate" ? {heartRate: {beatsPerMinuteAvg: 73.3}} : {steps: {countSum: "100"}})},
+        ],
+        ...(!req.pageToken ? {nextPageToken: "more"} : {}),
+      });
+    }
+    const date = {year: 2026, month: 10, day: 10};
+    return Response.json({
+      dataPoints: [
+        kind === "sleep"
+          ? {
+              sleep: {
+                interval: {startTime, endTime: new Date(t + 28800000).toISOString()},
+                summary: {minutesAsleep: "440"},
+              },
+            }
+          : kind === "daily-resting-heart-rate"
+            ? {dailyRestingHeartRate: {date, beatsPerMinute: "57"}}
+            : {dailyHeartRateVariability: {date, averageHeartRateVariabilityMilliseconds: 41}},
+      ],
+    });
+  });
+  const data = (await collect("mock", day, "2026-10-11"))[day];
+  assert.deepEqual(data, {hr: {[t]: 73}, steps: {[t]: 100}, rest: 57, hrv: 41, sleep: [[t, t + 28800000, 440]]});
+});

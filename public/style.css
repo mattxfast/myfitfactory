@@ -6135,3 +6135,138 @@ button:active:not(:disabled) {
     width: 100%;
   }
 }
+
+/* Espace Santé personnel */
+#view-health:not([hidden]),
+.er-panel,
+#er-options,
+#er-sync {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+#view-health {
+  max-width: 840px;
+  margin-inline: auto;
+}
+#view-health :is(h2, h3, h4, p) {
+  margin: 0;
+}
+#view-health small {
+  color: var(--muted-strong);
+  font-size: 12px;
+}
+#view-health label {
+  margin: 0;
+  min-width: 0;
+}
+#view-health input[type="date"] {
+  max-width: 100%;
+  min-width: 0;
+}
+.er-row,
+.er-key {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.er-panel {
+  background: var(--content-bg);
+  border: 1px solid var(--content-border);
+  border-radius: 16px;
+  padding: clamp(12px, 3vw, 22px);
+}
+.er-panel:first-of-type {
+  border-top: 6px solid var(--blue);
+  background: linear-gradient(125deg, var(--accent-soft), var(--content-bg) 80%);
+}
+.er-score {
+  font:
+    800 52px/1 Manrope,
+    sans-serif;
+}
+.er-grid,
+.er-period,
+.er-table {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(126px, 100%), 1fr));
+  gap: 10px;
+}
+.er-grid strong {
+  display: block;
+  font-size: 19px;
+}
+.er-period {
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+#view-health button:not(.primary):not([aria-pressed="true"]) {
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 6px;
+}
+#view-health button.delete:not(.primary) {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+#er-options input[type="checkbox"] {
+  width: auto;
+  margin: 0 6px 0 0;
+}
+.er-period button,
+.er-table button {
+  border-radius: 10px;
+  padding: 9px 2px;
+}
+.er-period [aria-pressed="true"] {
+  background: var(--blue);
+  color: var(--on-accent);
+}
+.er-table {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  text-align: center;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+}
+.er-table button {
+  font-size: 12px;
+}
+.er-key {
+  justify-content: flex-start;
+  font-size: 12px;
+}
+#er-chart {
+  width: 100%;
+  height: 175px;
+  cursor: crosshair;
+}
+#er-chart > * {
+  pointer-events: none;
+}
+#er-slider {
+  width: 100%;
+  accent-color: var(--wod-block-accent);
+  padding: 0;
+}
+#er-detail {
+  font-size: 14px;
+  font-weight: 600;
+  min-height: 40px;
+}
+@media (max-width: 500px) {
+  #usernav:has(#energy-tab:not([hidden])) .navtab {
+    min-width: 0;
+    padding-inline: 0;
+  }
+  #usernav:has(#energy-tab:not([hidden])) .navtab-label {
+    font-size: clamp(8px, 2.4vw, 10px);
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}

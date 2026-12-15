@@ -13,6 +13,7 @@ test("Google Health réservé au propriétaire et désactivé sans configuration
   const a = client(w.base, "203.0.113.1"),
     b = client(w.base, "203.0.113.2");
   const path = "/google-health/status";
+  assert.equal((await a.get("/health")).status, 401);
   assert.equal((await a.get(path)).status, 401);
   for (const [actor, email] of [
     [a, ADMIN_EMAIL],
@@ -37,6 +38,8 @@ test("Google Health réservé au propriétaire et désactivé sans configuration
   );
   assert.equal((await a.post("/admin/users/private-owner/reset-link")).status, 404);
   assert.equal((await b.get(path)).status, 404);
+  assert.equal((await b.get("/health")).status, 404);
+  assert.equal((await a.post("/health", {action: "sync"})).status, 404);
   assert.equal((await a.get(path)).status, 404);
 });
 test("OAuth lié à la session, usage unique, chiffrement et diagnostic sans mesures brutes", async t => {

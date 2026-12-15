@@ -143,10 +143,12 @@ async function loadPrs() {
 const inManagerSpace = () => !$("#view-box").hidden,
   inAdminSpace = () => !$("#view-admin").hidden;
 function switchView(v) {
+  if (v === "health" && !user?.private_energy) return;
+  clearEnergy();
   const wasInAccount = !$("#view-account").hidden;
   if (wasInAccount && v !== "account") clearApiKeyView();
   document.querySelectorAll(".navtab[data-view]").forEach(b => b.classList.toggle("active", b.dataset.view === v));
-  ["sessions", "programs", "prs", "nutrition", "timer", "account", "admin", "box"].forEach(
+  ["sessions", "programs", "prs", "nutrition", "timer", "account", "admin", "box", "health"].forEach(
     x => ($("#view-" + x).hidden = x !== v)
   );
   // Espace gestionnaire : menu du bas propre (WOD, membres, infos de la box) à la place de celui de l’utilisateur.
@@ -167,6 +169,7 @@ function switchView(v) {
     refreshPrScreen();
   }
   if (v === "nutrition") loadNutrition();
+  if (v === "health") loadEnergy();
   if (v === "account" && !wasInAccount) {
     loadApiKeys();
     loadGoogleHealth();
