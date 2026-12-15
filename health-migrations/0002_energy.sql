@@ -1,0 +1,3 @@
+CREATE TABLE IF NOT EXISTS energy_days(user_id TEXT NOT NULL,day TEXT NOT NULL,payload TEXT NOT NULL,synced INTEGER NOT NULL,PRIMARY KEY(user_id,day));
+CREATE TABLE IF NOT EXISTS energy_import(user_id TEXT PRIMARY KEY,cursor TEXT NOT NULL,until_day TEXT NOT NULL,locked INTEGER DEFAULT 0,error TEXT,automatic INTEGER DEFAULT 0,coach INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS energy_feedback(user_id TEXT NOT NULL,day TEXT NOT NULL,fatigue INTEGER,stress INTEGER,soreness INTEGER,PRIMARY KEY(user_id,day));

@@ -308,3 +308,63 @@ export async function googleHealth(r, e, userId) {
     return action === "callback" ? back(false) : fail(502);
   }
 }
+
+// Accès exclusivement interne, jamais exposé dans une réponse HTTP.
+export async function healthAccess(e, userId) {
+  if (!personalEnergy(e, userId) || !e.HEALTH_DB || e.HEALTH_DB === e.DB) return null;
+  const row = await e.HEALTH_DB.prepare("SELECT secret, connected_at FROM google_health WHERE user_id=?")
+    .bind(userId)
+    .first();
+  if (!row?.secret) return null;
+  const key = await crypto.subtle.importKey("raw", unb64(e.GH_KEY.trim()), {name: "AES-GCM"}, false, [
+    "encrypt",
+    "decrypt",
+  ]);
+  const options = iv => ({name: "AES-GCM", iv, additionalData: enc.encode("google-health:" + userId)});
+  const [iv, cipher] = row.secret.split(".");
+  const token = new TextDecoder().decode(await crypto.subtle.decrypt(options(unb64(iv)), key, unb64(cipher)));
+  const result = await tokenRequest(e, {grant_type: "refresh_token", refresh_token: token});
+  if (!result.access_token) return null;
+  if (result.refresh_token && result.refresh_token !== token) {
+    const nonce = crypto.getRandomValues(new Uint8Array(12));
+    const secret =
+      b64(nonce) + "." + b64(await crypto.subtle.encrypt(options(nonce), key, enc.encode(result.refresh_token)));
+    const saved = await e.HEALTH_DB.prepare("UPDATE google_health SET secret=? WHERE user_id=? AND secret=?")
+      .bind(secret, userId, row.secret)
+      .run();
+    if (!saved.meta.changes) return null;
+  }
+  return {access: result.access_token, connected: row.connected_at};
+}
+
+export async function points(access, type, startTime, endTime) {
+  const field = fields[type],
+    roll = type === "heart-rate" || type === "steps";
+  const url = new URL(
+    "https://health.googleapis.com/v4/users/me/dataTypes/" + type + "/dataPoints" + (roll ? ":rollUp" : "")
+  );
+  const out = [];
+  let pageToken;
+  for (let page = 0; page < 8; page++) {
+    const params = {pageSize: roll ? 1000 : 25, ...(pageToken ? {pageToken} : {})};
+    if (!roll)
+      url.search = new URLSearchParams({
+        ...params,
+        filter: field + ' >= "' + startTime + '" AND ' + field + ' < "' + endTime + '"',
+      });
+    const res = await fetch(url.toString(), {
+      headers: {Authorization: "Bearer " + access, "Content-Type": "application/json"},
+      redirect: "error",
+      signal: AbortSignal.timeout(10000),
+      ...(roll
+        ? {method: "POST", body: JSON.stringify({...params, windowSize: "900s", range: {startTime, endTime}})}
+        : {}),
+    });
+    if (!res.ok) throw new Error(type + " " + res.status);
+    const data = await res.json();
+    out.push(...(data[roll ? "rollupDataPoints" : "dataPoints"] || []));
+    pageToken = data.nextPageToken;
+    if (!pageToken) return out;
+  }
+  throw new Error(type + " pagination");
+}

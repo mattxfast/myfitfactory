@@ -11,7 +11,7 @@ dire « fais l'idée 7 ».
 
 Prochain numéro libre : **109**
 
-- [ ] **108.** Réserve d’énergie avec Google Health et Fitbit Air. Connexion personnelle, diagnostic, synchronisation, calibration puis courbe journalière.
+- [ ] **108.** Réserve d’énergie avec Google Health et Fitbit Air. Connexion personnelle et diagnostic réalisés. Import privé par lots ajouté le 15/12/2026. Calibration et courbe journalière à suivre.
 
 ## Fiabilité et exploitation
 

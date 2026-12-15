@@ -1,3 +1,4 @@
+import {importHealth} from "./health-import.js";
 import {googleHealth} from "./google-health.js";
 import {
   REMINDER_DAYS,
@@ -6066,6 +6067,7 @@ async function api(r, e, p, ctx = null, apiUser = null) {
 }
 export default {
   async scheduled(controller, e, ctx) {
+    if (controller.cron === "* * * * *") ctx.waitUntil(importHealth(e).catch(() => {}));
     const now = Math.floor(Date.now() / 1000);
     ctx.waitUntil(
       ensureV2Schema(e).then(() =>
