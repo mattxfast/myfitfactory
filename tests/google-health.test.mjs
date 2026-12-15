@@ -98,7 +98,8 @@ test("OAuth lié à la session, usage unique, chiffrement et diagnostic sans mes
   const back = async (id, s) => (await call(cb, id, s, "GET")).headers.get("location");
   assert.equal(await back("b", "1"), null);
   assert.equal(await back("a", "2"), "/#health-error-session");
-  let linked = false,
+  let attempts = 0,
+    linked = false,
     fault = "";
   t.mock.method(globalThis, "fetch", async (url, init) => {
     if (String(url).endsWith("/token")) {
@@ -125,12 +126,26 @@ test("OAuth lié à la session, usage unique, chiffrement et diagnostic sans mes
       return Response.json({scope, access_token: "access", refresh_token: "private-refresh"});
     if (String(url).endsWith("/revoke")) return Response.json({});
     assert.equal(init.headers.Authorization, "Bearer access");
-    if (String(url).endsWith("/identity")) return new Response(null, {status: linked ? 200 : 400});
+    if (String(url).endsWith("/identity")) {
+      assert.equal(init.headers.Accept, "application/json");
+      attempts++;
+      if (fault === "unlinked")
+        return Response.json({error: {details: [{reason: "ACCOUNT_NOT_LINKED"}]}}, {status: 400});
+      if (fault === "deniedHealth") return Response.json({error: {message: "private"}}, {status: 403});
+      if (fault === "emptyIdentity") return Response.json({});
+      if (fault === "busy") return new Response(null, {status: 503});
+      if (linked && attempts === 1) return new Response(null, {status: 401});
+      return linked ? Response.json({healthUserId: "example"}) : new Response(null, {status: 400});
+    }
     return Response.json({dataPoints: [{value: "private-data"}]});
   });
-  assert.equal(await back("a", "1"), "/#health-error-identity");
+  assert.equal(await back("a", "1"), "/#health-error-identity-400");
   assert.equal((await call("diagnostic")).status, 409);
   for (const [mode, expected] of [
+    ["unlinked", "unlinked"],
+    ["deniedHealth", "identity-403"],
+    ["emptyIdentity", "identity-format"],
+    ["busy", "identity-503"],
     ["client", "client"],
     ["network", "network"],
     ["html", "http-502-format"],
@@ -139,6 +154,7 @@ test("OAuth lié à la session, usage unique, chiffrement et diagnostic sans mes
     ["scope", "scopes23"],
     ["denied", "denied"],
   ]) {
+    attempts = 0;
     fault = mode;
     const next = new URL((await (await call("connect")).json()).url);
     const path =
@@ -149,10 +165,13 @@ test("OAuth lié à la session, usage unique, chiffrement et diagnostic sans mes
     assert.equal((await call(path, "a", "1", "GET")).headers.get("location"), "/#health-error-" + expected);
   }
   fault = "";
+  assert.equal((await call("diagnostic")).status, 409);
+  attempts = 0;
   linked = true;
   const retry = new URL((await (await call("connect")).json()).url);
   const retryPath = "callback?code=example&state=" + retry.searchParams.get("state");
   assert.equal((await call(retryPath, "a", "1", "GET")).headers.get("location"), "/#health-ok");
+  assert.equal(attempts, 2);
   assert.equal((await call(retryPath, "a", "1", "GET")).headers.get("location"), "/#health-error-session");
   assert.equal(await back("a", "1"), "/#health-error-session");
   assert.ok(!db.prepare("SELECT secret FROM google_health").get().secret.includes("private-refresh"));

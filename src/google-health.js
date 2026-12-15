@@ -55,6 +55,45 @@ async function tokenRequest(e, params) {
   const reason = tokenErrors.has(data?.error) ? data.error : !data ? "format" : res.ok ? "empty" : "unknown";
   return fail("http-" + res.status + "-" + reason);
 }
+// Vérification indépendante du volume de données disponibles. Aucun identifiant Google conservé.
+async function identityCheck(access) {
+  let res;
+  try {
+    res = await fetch("https://health.googleapis.com/v4/users/me/identity", {
+      headers: {Authorization: "Bearer " + access, Accept: "application/json"},
+      redirect: "manual",
+      signal: AbortSignal.timeout(6000),
+    });
+  } catch {
+    return "identity-network";
+  }
+  const body = await res.json().catch(() => null);
+  if (res.ok)
+    return body?.healthUserId || body?.legacyUserId || body?.name === "users/me/identity" ? null : "identity-format";
+  const error = body?.error;
+  const reasons = Array.isArray(error?.details) ? error.details.map(d => d?.reason) : [];
+  if (reasons.includes("ACCOUNT_NOT_LINKED")) return "unlinked";
+  if (reasons.includes("SERVICE_DISABLED")) return "identity-disabled";
+  if (reasons.includes("ACCESS_TOKEN_SCOPE_INSUFFICIENT")) return "identity-permissions";
+  if (error?.status === "FAILED_PRECONDITION") return "identity-precondition";
+  return "identity-" + res.status;
+}
+async function verifyHealth(e, result) {
+  let issue = await identityCheck(result.access_token);
+  if (issue === "identity-401") {
+    const renewed = await tokenRequest(e, {grant_type: "refresh_token", refresh_token: result.refresh_token}).catch(
+      () => null
+    );
+    if (!renewed) return issue;
+    if (renewed.refresh_token) result.refresh_token = renewed.refresh_token;
+    return identityCheck(renewed.access_token);
+  }
+  if (issue === "identity-network" || /^identity-5[0-9]{2}$/.test(issue)) {
+    await new Promise(resolve => setTimeout(resolve, 500));
+    issue = await identityCheck(result.access_token);
+  }
+  return issue;
+}
 async function diagnostic(access) {
   const end = new Date().toISOString(),
     start = new Date(Date.parse(end) - 86400000).toISOString();
@@ -66,7 +105,10 @@ async function diagnostic(access) {
       to = daily ? new Date(Date.parse(end) + 86400000).toISOString().slice(0, 10) : end;
     url.searchParams.set("filter", field + ' >= "' + from + '" AND ' + field + ' < "' + to + '"');
     url.searchParams.set("pageSize", "1");
-    const res = await fetch(url, {headers: {Authorization: "Bearer " + access}, redirect: "error"});
+    const res = await fetch(url, {
+      headers: {Authorization: "Bearer " + access, Accept: "application/json"},
+      redirect: "error",
+    });
     if (!res.ok) {
       samples[type] = null;
       continue;
@@ -139,15 +181,8 @@ export async function googleHealth(r, e, userId) {
       if (missing) return back(false, result.scope ? "scopes" + missing : "scope");
       if (!result.refresh_token) return back(false, "refresh");
       stage = "identity";
-      const identity = await fetch("https://health.googleapis.com/v4/users/me/identity", {
-        headers: {Authorization: "Bearer " + result.access_token},
-        redirect: "error",
-      });
-      if (!identity.ok) {
-        const info = await identity.json().catch(() => null);
-        const unlinked = info?.error?.details?.some(d => d.reason === "ACCOUNT_NOT_LINKED");
-        return back(false, unlinked ? "unlinked" : identity.status === 403 ? "forbidden" : "identity");
-      }
+      const problem = await verifyHealth(e, result);
+      if (problem) return back(false, problem);
       stage = "storage";
       const iv = crypto.getRandomValues(new Uint8Array(12));
       const secret =

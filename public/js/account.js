@@ -409,13 +409,42 @@ async function loadGoogleHealth() {
         token: "Échec de l’échange du code avec Google. Réessaie dans quelques instants.",
         scope: "Google n’a pas confirmé les autorisations de lecture.",
         refresh: "Google n’a pas fourni de jeton de renouvellement. Relance la connexion et confirme le consentement.",
-        identity: "Impossible de vérifier le compte Google Health. Vérifie le compte associé au Fitbit et réessaie.",
+        identity: "La vérification Google Health a été interrompue.",
+        "identity-network": "Google Health est injoignable après deux tentatives. Réessaie plus tard.",
+        "identity-format": "Google Health a répondu sans fournir d’identité exploitable.",
+        "identity-disabled": "Google indique que Google Health API est désactivée pour ce projet.",
+        "identity-permissions": "Google signale une autorisation insuffisante pour vérifier le compte.",
+        "identity-precondition":
+          "Google demande une étape préalable. Ouvre Google Health et vérifie que la configuration du profil est terminée.",
         forbidden:
           "Google a refusé la vérification du compte. Vérifie l’activation de Google Health API dans le projet du client OAuth.",
         unlinked: "Ce compte Google n’est pas associé à Google Health. Choisis celui de ton Fitbit.",
         storage: "La connexion n’a pas pu être enregistrée dans la base privée. Relance une seule tentative.",
       })
     );
+    const identity = /^identity-([0-9]{3})$/.exec(reason);
+    if (identity) {
+      const code = identity[1];
+      const hint = new Map(
+        Object.entries({
+          400: "Google a rejeté la demande de vérification.",
+          401: "Google n’a pas accepté le jeton d’accès.",
+          403: "Google refuse l’accès au service.",
+          404: "Le service de vérification est introuvable.",
+          429: "Limite de requêtes atteinte. Réessaie plus tard.",
+        })
+      );
+      messages.set(
+        reason,
+        "Vérification Google Health (HTTP " +
+          code +
+          "). " +
+          (hint.get(code) ||
+            (Number(code) >= 500
+              ? "Service indisponible après deux tentatives. Réessaie plus tard."
+              : "Réponse inattendue du service."))
+      );
+    }
     const http = /^http-(\d{3})-([a-z_]+)$/.exec(reason);
     if (http) {
       const [, code, kind] = http;
