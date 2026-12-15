@@ -416,12 +416,42 @@ async function loadGoogleHealth() {
         storage: "La connexion n’a pas pu être enregistrée dans la base privée. Relance une seule tentative.",
       })
     );
-    const missing = ["mesures de santé", "sommeil", "activité et fitness"].filter((_, i) =>
-      reason.includes(String(i + 1))
-    );
-    status.textContent = /^scopes[123]+$/.test(reason)
-      ? "À la reconnexion, coche les accès suivants pour Google Health — " + missing.join(", ") + "."
-      : messages.get(reason) || "Connexion inachevée. Relance la connexion Google Health.";
+    const http = /^http-(\d{3})-([a-z_]+)$/.exec(reason);
+    if (http) {
+      const [, code, kind] = http;
+      const hints = new Map(
+        Object.entries({
+          format: "La réponse de Google est illisible.",
+          empty: "La réponse de Google ne contient pas de jeton.",
+          redirect_uri_mismatch: "Vérifie l’adresse de retour du client Web.",
+          invalid_request: "Google a rejeté le format de la demande.",
+          invalid_scope: "Vérifie les autorisations Google Health en lecture seule.",
+          unauthorized_client: "Le client OAuth ne permet pas cet échange. Vérifie le type Application Web.",
+          deleted_client: "Le client OAuth a été supprimé.",
+          invalid_dpop_proof: "Vérifie les exigences DPoP du client OAuth.",
+          use_dpop_nonce: "Google exige une preuve DPoP avec un nonce.",
+          admin_policy_enforced: "Le compte est soumis à une restriction administrateur.",
+          org_internal: "Vérifie l’audience du projet OAuth.",
+        })
+      );
+      status.textContent =
+        "Échange Google OAuth (HTTP " +
+        code +
+        ", " +
+        kind +
+        "). " +
+        (code === "429" || Number(code) >= 500
+          ? "Réessaie plus tard."
+          : hints.get(kind) || "Échange refusé par Google.");
+    } else {
+      messages.set("network", "Le serveur ne parvient pas à joindre le service OAuth de Google. Relance la connexion.");
+      const missing = ["mesures de santé", "sommeil", "activité et fitness"].filter((_, i) =>
+        reason.includes(String(i + 1))
+      );
+      status.textContent = /^scopes[123]+$/.test(reason)
+        ? "À la reconnexion, coche les accès suivants pour Google Health — " + missing.join(", ") + "."
+        : messages.get(reason) || "Connexion inachevée. Relance la connexion Google Health.";
+    }
   }
   if (outcome.startsWith("#health-")) $("#health-panel").scrollIntoView({block: "center"});
   action.disabled = remove.disabled = false;

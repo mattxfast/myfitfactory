@@ -101,6 +101,22 @@ test("OAuth lié à la session, usage unique, chiffrement et diagnostic sans mes
   let linked = false,
     fault = "";
   t.mock.method(globalThis, "fetch", async (url, init) => {
+    if (String(url).endsWith("/token")) {
+      assert.equal(init.headers["Content-Type"], "application/x-www-form-urlencoded");
+      const form = new URLSearchParams(init.body);
+      if (form.get("grant_type") === "authorization_code") {
+        assert.equal(form.get("redirect_uri"), origin + "/api/google-health/callback");
+        assert.equal(form.get("code"), "example");
+        assert.equal(form.get("code_verifier").length, 43);
+      }
+      if (fault === "network") throw new Error("secret");
+      if (fault === "html") return new Response("secret", {status: 502});
+      if (fault === "unknown" || fault === "invalid_request")
+        return Response.json(
+          {error: fault === "unknown" ? "leaked-secret" : fault, error_description: "secret"},
+          {status: 400}
+        );
+    }
     if (String(url).endsWith("/token") && fault === "client")
       return Response.json({error: "invalid_client", error_description: "secret"}, {status: 401});
     if (String(url).endsWith("/token") && fault === "scope")
@@ -116,6 +132,10 @@ test("OAuth lié à la session, usage unique, chiffrement et diagnostic sans mes
   assert.equal((await call("diagnostic")).status, 409);
   for (const [mode, expected] of [
     ["client", "client"],
+    ["network", "network"],
+    ["html", "http-502-format"],
+    ["unknown", "http-400-unknown"],
+    ["invalid_request", "http-400-invalid_request"],
     ["scope", "scopes23"],
     ["denied", "denied"],
   ]) {

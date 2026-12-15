@@ -14,18 +14,46 @@ const fields = {
   sleep: "sleep.interval.end_time",
   steps: "steps.interval.start_time",
 };
+// Seuls les codes publics autorisés traversent la redirection. Aucun corps OAuth ni jeton.
+const tokenErrors = new Set([
+  "invalid_request",
+  "invalid_scope",
+  "unauthorized_client",
+  "unsupported_grant_type",
+  "redirect_uri_mismatch",
+  "invalid_dpop_proof",
+  "use_dpop_nonce",
+  "access_denied",
+  "server_error",
+  "temporarily_unavailable",
+  "admin_policy_enforced",
+  "org_internal",
+  "deleted_client",
+]);
 async function tokenRequest(e, params) {
-  const res = await fetch("https://oauth2.googleapis.com/token", {
-    method: "POST",
-    redirect: "error",
-    body: new URLSearchParams({client_id: e.GH_CLIENT_ID.trim(), client_secret: e.GH_CLIENT_SECRET.trim(), ...params}),
-  });
-  const data = await res.json();
-  if (!res.ok || !data.access_token) {
-    if (params.grant_type !== "authorization_code") return null;
-    return {failure: data.error === "invalid_client" ? "client" : data.error === "invalid_grant" ? "grant" : "token"};
+  const fail = reason => (params.grant_type === "authorization_code" ? {failure: reason} : null);
+  let res;
+  try {
+    const body = new URLSearchParams({
+      client_id: e.GH_CLIENT_ID.trim(),
+      client_secret: e.GH_CLIENT_SECRET.trim(),
+      ...params,
+    });
+    res = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST",
+      redirect: "manual",
+      headers: {"Content-Type": "application/x-www-form-urlencoded", Accept: "application/json"},
+      body: body.toString(),
+    });
+  } catch {
+    return fail("network");
   }
-  return data;
+  const data = await res.json().catch(() => null);
+  if (res.ok && typeof data?.access_token === "string" && data.access_token) return data;
+  if (data?.error === "invalid_client") return fail("client");
+  if (data?.error === "invalid_grant") return fail("grant");
+  const reason = tokenErrors.has(data?.error) ? data.error : !data ? "format" : res.ok ? "empty" : "unknown";
+  return fail("http-" + res.status + "-" + reason);
 }
 async function diagnostic(access) {
   const end = new Date().toISOString(),
@@ -97,6 +125,7 @@ export async function googleHealth(r, e, userId) {
       if (url.searchParams.has("error"))
         return back(false, url.searchParams.get("error") === "access_denied" ? "denied" : "authorization");
       if (!code || code.length > 4096) return back(false, "grant");
+      if (!/^[A-Za-z0-9_-]{43}$/.test(row.verifier || "")) return back(false, "session");
       stage = "token";
       const result = await tokenRequest(e, {
         grant_type: "authorization_code",
