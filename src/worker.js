@@ -3015,7 +3015,7 @@ async function api(r, e, p, ctx = null, apiUser = null) {
   const u = apiUser || (await me(r, e));
   if (!u) return json({error: "Connexion requise."}, 401);
   if (p.startsWith("/api/google-health/")) {
-    if (apiUser || !adminEmail || u.email !== adminEmail) return json({error: "Accès réservé."}, 403);
+    if (apiUser) return json({error: "Introuvable."}, 404);
     return googleHealth(r, e, u.id);
   }
   if (p === "/api/api-keys" || p.startsWith("/api/api-keys/")) {
@@ -3247,7 +3247,8 @@ async function api(r, e, p, ctx = null, apiUser = null) {
     }
     if (r.method === "POST" && (m = p.match(/^\/api\/admin\/users\/([\w-]+)\/reset-link$/))) {
       const target = await e.DB.prepare("SELECT id FROM users WHERE id=? AND is_active=1").bind(m[1]).first();
-      if (!target) return json({error: "Utilisateur introuvable ou inactif."}, 404);
+      if (!target || (target.id === e.ENERGY_OWNER_USER_ID && target.id !== u.id))
+        return json({error: "Utilisateur introuvable ou inactif."}, 404);
       return json({ok: true, link: await createResetLink(e, target.id, new URL(r.url).origin), minutes: RESET_MINUTES});
     }
     if (r.method === "PUT" && (m = p.match(/^\/api\/admin\/users\/([\w-]+)$/))) {

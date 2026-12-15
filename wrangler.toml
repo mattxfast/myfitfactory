@@ -14,6 +14,12 @@ database_name = "myfitfactory"
 database_id = "5bcfe6d5-4fcb-415d-ad63-b36aa7d63aeb"
 migrations_dir = "migrations"
 
+[[d1_databases]]
+binding = "HEALTH_DB"
+database_name = "myfitfactory-health"
+database_id = "41bcd56f-f3a2-4db0-80dc-e2c218d1c063"
+migrations_dir = "health-migrations"
+
 [secrets]
 required = ["ADMIN_ACCOUNT_EMAIL"]
 

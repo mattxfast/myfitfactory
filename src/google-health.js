@@ -1,4 +1,4 @@
-import {b64, unb64, enc, sha, cookie, SESSION_COOKIE, LEGACY_SESSION_COOKIE} from "./auth.js";
+import {personalEnergy, b64, unb64, enc, sha, cookie, SESSION_COOKIE, LEGACY_SESSION_COOKIE} from "./auth.js";
 import {json} from "./http.js";
 
 const scopes = ["health_metrics_and_measurements", "sleep", "activity_and_fitness"].map(
@@ -46,12 +46,12 @@ async function diagnostic(access) {
   return {end, samples};
 }
 export async function googleHealth(r, e, userId) {
+  if (!personalEnergy(e, userId)) return json({error: "Introuvable."}, 404);
   const url = new URL(r.url),
     action = url.pathname.slice("/api/google-health/".length);
   const fail = (status = 400) => json({error: "Connexion Google Health à vérifier."}, status);
-  if (!e.GH_CLIENT_ID || !e.GH_CLIENT_SECRET || !e.GH_KEY || e.GH_ORIGIN !== url.origin || url.protocol !== "https:")
-    return fail(404);
-  const sql = (q, ...args) => e.DB.prepare(q).bind(userId, ...args);
+  if (e.GH_ORIGIN !== url.origin || url.protocol !== "https:") return fail(404);
+  const sql = (q, ...args) => e.HEALTH_DB.prepare(q).bind(userId, ...args);
   const redirect_uri = url.origin + callback;
   const back = ok =>
     new Response(null, {

@@ -781,11 +781,6 @@ export async function ensureV2Schema(env) {
       if (!columns.results.some(c => c.name === "height_cm"))
         await env.DB.prepare("ALTER TABLE users ADD COLUMN height_cm INTEGER").run();
     });
-    await runMigration("v62-google-health", async () => {
-      await env.DB.prepare(
-        "CREATE TABLE IF NOT EXISTS google_health(user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,state_hash TEXT,verifier TEXT,expires INTEGER,secret TEXT,connected_at INTEGER)"
-      ).run();
-    });
   })().catch(err => {
     schemaReady = null;
     throw err;

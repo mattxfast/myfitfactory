@@ -28,7 +28,7 @@ $("#profileform").onsubmit = async e => {
         sex: f.get("sex"),
       }),
     });
-    if (d?.user) user = d.user;
+    if (d?.user) user = {...user, ...d.user};
     renderUserbar();
     loadFitness();
     toast("Profil mis à jour.");
@@ -349,10 +349,10 @@ function clearGoogleHealth() {
 }
 async function loadGoogleHealth() {
   clearGoogleHealth();
-  if (!isAdmin) return;
+  if (!user?.private_energy) return;
   const owner = user.id,
     version = healthVersion,
-    active = () => version === healthVersion && user?.id === owner && isAdmin;
+    active = () => version === healthVersion && user?.id === owner && user.private_energy;
   const failed = location.hash === "#health-error";
   const status = $("#health-status"),
     action = $("#health-action"),

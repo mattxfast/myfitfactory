@@ -55,6 +55,18 @@ export async function me(r, e) {
     .bind(await sha(t), Math.floor(Date.now() / 1000))
     .first();
 }
+export function personalEnergy(e, id) {
+  return (
+    !!id &&
+    id === e.ENERGY_OWNER_USER_ID &&
+    !!e.HEALTH_DB &&
+    e.HEALTH_DB !== e.DB &&
+    !!e.GH_CLIENT_ID &&
+    !!e.GH_CLIENT_SECRET &&
+    !!e.GH_KEY &&
+    !!e.GH_ORIGIN
+  );
+}
 async function session(id, email, e) {
   const t = b64(crypto.getRandomValues(new Uint8Array(32))),
     exp = Math.floor(Date.now() / 1000) + SESSION_DAYS * 86400;
@@ -65,7 +77,13 @@ async function session(id, email, e) {
   return json(
     {
       ok: true,
-      user: {id, email, first_name: profile?.first_name || "", last_name: profile?.last_name || ""},
+      user: {
+        id,
+        email,
+        ...(personalEnergy(e, id) ? {private_energy: true} : {}),
+        first_name: profile?.first_name || "",
+        last_name: profile?.last_name || "",
+      },
       is_admin: isAdminUser(e, {email, is_admin: profile?.is_admin}),
     },
     200,
@@ -241,6 +259,7 @@ export async function authRoute(r, e, p, ctx) {
       user: u
         ? {
             id: u.id,
+            ...(personalEnergy(e, u.id) ? {private_energy: true} : {}),
             email: u.email,
             first_name: u.first_name,
             last_name: u.last_name,

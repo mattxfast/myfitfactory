@@ -1,13 +1,14 @@
+import {execFileSync} from "node:child_process";
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync} from "node:fs";
 import {googleHealth} from "../src/google-health.js";
-import {SESSION_COOKIE} from "../src/auth.js";
+import {personalEnergy, SESSION_COOKIE} from "../src/auth.js";
 import {startWorker, client, ADMIN_EMAIL} from "./helpers.mjs";
 
 test("Google Health réservé au propriétaire et désactivé sans configuration", async t => {
-  const w = await startWorker();
+  const w = await startWorker(undefined, {ENERGY_OWNER_USER_ID: "private-owner"});
   t.after(() => w.stop());
   const a = client(w.base, "203.0.113.1"),
     b = client(w.base, "203.0.113.2");
@@ -18,20 +19,41 @@ test("Google Health réservé au propriétaire et désactivé sans configuration
     [b, "bob@example.org"],
   ])
     assert.equal((await actor.post("/register", {email, password: "MotDePasse-Test-123"})).status, 200);
-  assert.equal((await b.get(path)).status, 403);
+  execFileSync(
+    "npx",
+    [
+      "--no-install",
+      "wrangler",
+      "d1",
+      "execute",
+      "myfitfactory",
+      "--local",
+      "--persist-to",
+      w.persistPath,
+      "--command",
+      "INSERT INTO users(id,email,password_hash) VALUES('private-owner','private@example.org','disabled')",
+    ],
+    {stdio: "pipe"}
+  );
+  assert.equal((await a.post("/admin/users/private-owner/reset-link")).status, 404);
+  assert.equal((await b.get(path)).status, 404);
   assert.equal((await a.get(path)).status, 404);
 });
 test("OAuth lié à la session, usage unique, chiffrement et diagnostic sans mesures brutes", async t => {
   const db = new DatabaseSync(":memory:");
-  db.exec("CREATE TABLE users(id TEXT PRIMARY KEY);INSERT INTO users VALUES('a'),('b')");
-  db.exec(readFileSync("src/schema.js", "utf8").match(/CREATE TABLE IF NOT EXISTS google_health[^"]+/)[0]);
+  const migration = readFileSync("health-migrations/0001_google_health.sql", "utf8");
+  db.exec(migration);
+  db.exec(migration);
+  assert.doesNotMatch(readFileSync("src/schema.js", "utf8"), /google_health/);
   const origin = "https://test.example";
   const e = {
     GH_ORIGIN: origin,
     GH_KEY: btoa("x".repeat(32)),
     GH_CLIENT_ID: "test",
     GH_CLIENT_SECRET: "test",
-    DB: {
+    ENERGY_OWNER_USER_ID: "a",
+    DB: {prepare: () => assert.fail("Base sportive utilisée")},
+    HEALTH_DB: {
       prepare: q => ({
         bind: (...args) => {
           const stmt = db.prepare(q);
@@ -41,6 +63,9 @@ test("OAuth lié à la session, usage unique, chiffrement et diagnostic sans mes
       }),
     },
   };
+  assert.equal(personalEnergy(e, "a"), true);
+  assert.equal(personalEnergy({...e, ADMIN_ACCOUNT_EMAIL: ADMIN_EMAIL}, "b"), false);
+  assert.equal(personalEnergy({...e, ENERGY_OWNER_USER_ID: undefined}, "a"), false);
   const call = (path, id = "a", session = "1", method = "POST") =>
     googleHealth(
       new Request(origin + "/api/google-health/" + path, {
@@ -50,12 +75,20 @@ test("OAuth lié à la session, usage unique, chiffrement et diagnostic sans mes
       e,
       id
     );
+  for (const path of ["connect", "disconnect", "diagnostic", "status", "callback"]) {
+    const res = await call(path, "b", "1", ["status", "callback"].includes(path) ? "GET" : "POST");
+    assert.equal(res.status, 404);
+  }
+  const health = e.HEALTH_DB;
+  e.HEALTH_DB = e.DB;
+  assert.equal((await call("connect")).status, 404);
+  e.HEALTH_DB = health;
   const auth = new URL((await (await call("connect")).json()).url);
   const scope = auth.searchParams.get("scope");
   assert.equal(scope.split(" ").filter(s => s.endsWith(".readonly")).length, 3);
   const cb = "callback?code=example&state=" + auth.searchParams.get("state");
   const back = async (id, s) => (await call(cb, id, s, "GET")).headers.get("location");
-  assert.equal(await back("b", "1"), "/#health-error");
+  assert.equal(await back("b", "1"), null);
   assert.equal(await back("a", "2"), "/#health-error");
   let linked = false;
   t.mock.method(globalThis, "fetch", async (url, init) => {
@@ -75,7 +108,7 @@ test("OAuth lié à la session, usage unique, chiffrement et diagnostic sans mes
   assert.equal((await call(retryPath, "a", "1", "GET")).headers.get("location"), "/#health-error");
   assert.equal(await back("a", "1"), "/#health-error");
   assert.ok(!db.prepare("SELECT secret FROM google_health").get().secret.includes("private-refresh"));
-  assert.equal((await call("diagnostic", "b")).status, 409);
+  assert.equal((await call("diagnostic", "b")).status, 404);
   const data = await (await call("diagnostic")).json();
   assert.equal(data.samples.sleep, true);
   assert.ok(!JSON.stringify(data).includes("private-data"));

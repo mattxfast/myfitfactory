@@ -253,6 +253,7 @@ function readWodFields(container, parts, content) {
   return updated.every((part, i) => part.text === original[i].text) ? content : wodText(updated);
 }
 function showAuth() {
+  clearGoogleHealth();
   clearApiKeyView();
   applyTheme();
   $("#dashboard").hidden = true;
