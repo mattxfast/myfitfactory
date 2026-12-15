@@ -323,7 +323,7 @@ function showApp() {
   applyTheme(themePreference());
   $("#dashboard").hidden = false;
   const url = new URL(location.href);
-  if (["#compte", "#health-ok", "#health-error"].includes(url.hash)) {
+  if (["#compte", "#health-ok", "#health-error"].includes(url.hash) || url.hash.startsWith("#health-error-")) {
     switchView("account");
     history.replaceState(null, "", url.pathname);
   } else if (url.searchParams.get("alimentation") === "1") {

@@ -97,9 +97,14 @@ test("OAuth lié à la session, usage unique, chiffrement et diagnostic sans mes
   const cb = "callback?code=example&state=" + auth.searchParams.get("state");
   const back = async (id, s) => (await call(cb, id, s, "GET")).headers.get("location");
   assert.equal(await back("b", "1"), null);
-  assert.equal(await back("a", "2"), "/#health-error");
-  let linked = false;
+  assert.equal(await back("a", "2"), "/#health-error-session");
+  let linked = false,
+    fault = "";
   t.mock.method(globalThis, "fetch", async (url, init) => {
+    if (String(url).endsWith("/token") && fault === "client")
+      return Response.json({error: "invalid_client", error_description: "secret"}, {status: 401});
+    if (String(url).endsWith("/token") && fault === "scope")
+      return Response.json({access_token: "access", scope: scope.split(" ")[0]});
     if (String(url).endsWith("/token"))
       return Response.json({scope, access_token: "access", refresh_token: "private-refresh"});
     if (String(url).endsWith("/revoke")) return Response.json({});
@@ -107,14 +112,29 @@ test("OAuth lié à la session, usage unique, chiffrement et diagnostic sans mes
     if (String(url).endsWith("/identity")) return new Response(null, {status: linked ? 200 : 400});
     return Response.json({dataPoints: [{value: "private-data"}]});
   });
-  assert.equal(await back("a", "1"), "/#health-error");
+  assert.equal(await back("a", "1"), "/#health-error-identity");
   assert.equal((await call("diagnostic")).status, 409);
+  for (const [mode, expected] of [
+    ["client", "client"],
+    ["scope", "scopes23"],
+    ["denied", "denied"],
+  ]) {
+    fault = mode;
+    const next = new URL((await (await call("connect")).json()).url);
+    const path =
+      "callback?" +
+      (mode === "denied" ? "error=access_denied" : "code=example") +
+      "&state=" +
+      next.searchParams.get("state");
+    assert.equal((await call(path, "a", "1", "GET")).headers.get("location"), "/#health-error-" + expected);
+  }
+  fault = "";
   linked = true;
   const retry = new URL((await (await call("connect")).json()).url);
   const retryPath = "callback?code=example&state=" + retry.searchParams.get("state");
   assert.equal((await call(retryPath, "a", "1", "GET")).headers.get("location"), "/#health-ok");
-  assert.equal((await call(retryPath, "a", "1", "GET")).headers.get("location"), "/#health-error");
-  assert.equal(await back("a", "1"), "/#health-error");
+  assert.equal((await call(retryPath, "a", "1", "GET")).headers.get("location"), "/#health-error-session");
+  assert.equal(await back("a", "1"), "/#health-error-session");
   assert.ok(!db.prepare("SELECT secret FROM google_health").get().secret.includes("private-refresh"));
   assert.equal((await call("diagnostic", "b")).status, 404);
   const data = await (await call("diagnostic")).json();

@@ -350,6 +350,7 @@ function clearGoogleHealth() {
 async function loadGoogleHealth() {
   clearGoogleHealth();
   if (!user?.id) return;
+  const outcome = location.hash;
   const owner = user.id,
     version = healthVersion,
     active = () => version === healthVersion && user?.id === owner;
@@ -362,7 +363,6 @@ async function loadGoogleHealth() {
       return;
     }
   }
-  const failed = location.hash === "#health-error";
   const status = $("#health-status"),
     action = $("#health-action"),
     remove = $("#health-remove"),
@@ -396,7 +396,34 @@ async function loadGoogleHealth() {
     status.textContent = connected ? "Compte connecté." : "Compte non connecté.";
   };
   update(state.connected);
-  if (failed) status.textContent = "Autorisation refusée, incomplète ou expirée. Vérifie les trois permissions.";
+  if (outcome.startsWith("#health-error")) {
+    const reason = outcome.slice("#health-error-".length);
+    const messages = new Map(
+      Object.entries({
+        session: "Cette tentative a expiré ou a déjà été utilisée. Relance la connexion dans ce navigateur.",
+        denied: "Google a indiqué un refus d’accès. Relance la connexion si tu souhaites autoriser la lecture.",
+        authorization: "Google n’a pas accordé l’autorisation. Vérifie le compte test sélectionné.",
+        client:
+          "Google a refusé les identifiants OAuth. Vérifie que GH_CLIENT_ID et GH_CLIENT_SECRET appartiennent au même client Web et que le secret est actif.",
+        grant: "Code de connexion invalide ou expiré. Relance la connexion depuis cette page.",
+        token: "Échec de l’échange du code avec Google. Réessaie dans quelques instants.",
+        scope: "Google n’a pas confirmé les autorisations de lecture.",
+        refresh: "Google n’a pas fourni de jeton de renouvellement. Relance la connexion et confirme le consentement.",
+        identity: "Impossible de vérifier le compte Google Health. Vérifie le compte associé au Fitbit et réessaie.",
+        forbidden:
+          "Google a refusé la vérification du compte. Vérifie l’activation de Google Health API dans le projet du client OAuth.",
+        unlinked: "Ce compte Google n’est pas associé à Google Health. Choisis celui de ton Fitbit.",
+        storage: "La connexion n’a pas pu être enregistrée dans la base privée. Relance une seule tentative.",
+      })
+    );
+    const missing = ["mesures de santé", "sommeil", "activité et fitness"].filter((_, i) =>
+      reason.includes(String(i + 1))
+    );
+    status.textContent = /^scopes[123]+$/.test(reason)
+      ? "À la reconnexion, coche les accès suivants pour Google Health — " + missing.join(", ") + "."
+      : messages.get(reason) || "Connexion inachevée. Relance la connexion Google Health.";
+  }
+  if (outcome.startsWith("#health-")) $("#health-panel").scrollIntoView({block: "center"});
   action.disabled = remove.disabled = false;
   const labels = {
     "heart-rate": "Fréquence cardiaque",

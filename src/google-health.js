@@ -18,10 +18,13 @@ async function tokenRequest(e, params) {
   const res = await fetch("https://oauth2.googleapis.com/token", {
     method: "POST",
     redirect: "error",
-    body: new URLSearchParams({client_id: e.GH_CLIENT_ID, client_secret: e.GH_CLIENT_SECRET, ...params}),
+    body: new URLSearchParams({client_id: e.GH_CLIENT_ID.trim(), client_secret: e.GH_CLIENT_SECRET.trim(), ...params}),
   });
   const data = await res.json();
-  if (!res.ok || !data.access_token) return null;
+  if (!res.ok || !data.access_token) {
+    if (params.grant_type !== "authorization_code") return null;
+    return {failure: data.error === "invalid_client" ? "client" : data.error === "invalid_grant" ? "grant" : "token"};
+  }
   return data;
 }
 async function diagnostic(access) {
@@ -65,11 +68,12 @@ export async function googleHealth(r, e, userId) {
   }
   const sql = (q, ...args) => e.HEALTH_DB.prepare(q).bind(userId, ...args);
   const redirect_uri = url.origin + callback;
-  const back = ok =>
+  let stage = "session";
+  const back = (ok, reason = stage) =>
     new Response(null, {
       status: 303,
       headers: {
-        Location: ok ? "/#health-ok" : "/#health-error",
+        Location: ok ? "/#health-ok" : "/#health-error-" + reason,
         "Cache-Control": "no-store",
         "Referrer-Policy": "no-referrer",
       },
@@ -89,29 +93,41 @@ export async function googleHealth(r, e, userId) {
         Date.now()
       ).first();
       const code = url.searchParams.get("code");
-      if (!row || !code || code.length > 4096) return back(false);
+      if (!row) return back(false);
+      if (url.searchParams.has("error"))
+        return back(false, url.searchParams.get("error") === "access_denied" ? "denied" : "authorization");
+      if (!code || code.length > 4096) return back(false, "grant");
+      stage = "token";
       const result = await tokenRequest(e, {
         grant_type: "authorization_code",
         code,
         redirect_uri,
         code_verifier: row.verifier,
       });
-      if (!result?.refresh_token || !scopes.every(s => result.scope?.split(" ").includes(s))) return back(false);
+      if (result.failure) return back(false, result.failure);
+      const granted = new Set((result.scope || "").split(/\s+/));
+      const missing = scopes.map((s, i) => (granted.has(s) ? "" : String(i + 1))).join("");
+      if (missing) return back(false, result.scope ? "scopes" + missing : "scope");
+      if (!result.refresh_token) return back(false, "refresh");
+      stage = "identity";
       const identity = await fetch("https://health.googleapis.com/v4/users/me/identity", {
         headers: {Authorization: "Bearer " + result.access_token},
         redirect: "error",
       });
-      if (!identity.ok) return back(false);
-      await identity.body?.cancel();
+      if (!identity.ok) {
+        const info = await identity.json().catch(() => null);
+        const unlinked = info?.error?.details?.some(d => d.reason === "ACCOUNT_NOT_LINKED");
+        return back(false, unlinked ? "unlinked" : identity.status === 403 ? "forbidden" : "identity");
+      }
+      stage = "storage";
       const iv = crypto.getRandomValues(new Uint8Array(12));
       const secret =
         b64(iv) + "." + b64(await crypto.subtle.encrypt(options(iv), key, enc.encode(result.refresh_token)));
-      const saved = await sql(
-        "UPDATE google_health SET secret=?2,connected_at=?3,verifier=NULL,expires=NULL WHERE user_id=?1 AND verifier=?4",
-        secret,
-        Date.now(),
-        row.verifier
-      ).run();
+      const saved = await e.HEALTH_DB.prepare(
+        "UPDATE google_health SET secret=?,connected_at=?,verifier=NULL,expires=NULL WHERE user_id=? AND verifier=?"
+      )
+        .bind(secret, Date.now(), userId, row.verifier)
+        .run();
       return back(saved.meta.changes === 1);
     }
     if (r.method !== "POST" || r.headers.get("Origin") !== url.origin) return fail(403);
@@ -125,7 +141,7 @@ export async function googleHealth(r, e, userId) {
         Date.now() + 600000
       ).run();
       const params = new URLSearchParams({
-        client_id: e.GH_CLIENT_ID,
+        client_id: e.GH_CLIENT_ID.trim(),
         redirect_uri,
         response_type: "code",
         scope: scopes.join(" "),
