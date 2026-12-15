@@ -270,7 +270,7 @@ export async function googleHealth(r, e, userId) {
       const res = await fetch("https://oauth2.googleapis.com/revoke", {
         method: "POST",
         body: new URLSearchParams({token}),
-        redirect: "error",
+        redirect: "manual",
       });
       return json({revoked: res.ok});
     }
@@ -355,7 +355,7 @@ export async function points(access, type, startTime, endTime, raw = false) {
       });
     const res = await fetch(url.toString(), {
       headers: {Authorization: "Bearer " + access, "Content-Type": "application/json"},
-      redirect: "error",
+      redirect: "manual",
       signal: AbortSignal.timeout(25000),
       ...(roll
         ? {method: "POST", body: JSON.stringify({...params, windowSize: "900s", range: {startTime, endTime}})}

@@ -101,6 +101,7 @@ import {collect} from "../src/health-import.js";
 test("Google Health v4 : agrégats, pagination, heures de Paris et doublons", async context => {
   const startTime = new Date(t).toISOString();
   context.mock.method(globalThis, "fetch", async (url, init) => {
+    assert.equal(init.redirect, "manual");
     const kind = url.split("/dataTypes/")[1].split("/")[0];
     if (init.method === "POST") {
       const req = JSON.parse(init.body);
