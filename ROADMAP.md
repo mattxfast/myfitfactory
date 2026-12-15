@@ -9,7 +9,9 @@ dire « fais l'idée 7 ».
 - Nouvelle idée : l'ajouter dans la bonne rubrique avec le **numéro suivant le plus grand existant**.
 - *En italique* : la décision de Matt quand il y en a une.
 
-Prochain numéro libre : **108**
+Prochain numéro libre : **109**
+
+- [ ] **108.** Réserve d’énergie avec Google Health et Fitbit Air. Connexion personnelle, diagnostic, synchronisation, calibration puis courbe journalière.
 
 ## Fiabilité et exploitation
 

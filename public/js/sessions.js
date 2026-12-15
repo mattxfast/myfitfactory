@@ -167,7 +167,11 @@ function switchView(v) {
     refreshPrScreen();
   }
   if (v === "nutrition") loadNutrition();
-  if (v === "account" && !wasInAccount) loadApiKeys();
+  if (v === "account" && !wasInAccount) {
+    loadApiKeys();
+    loadGoogleHealth();
+  }
+  if (wasInAccount && v !== "account") clearGoogleHealth();
 }
 document.querySelectorAll(".navtab[data-view]").forEach(b => (b.onclick = () => switchView(b.dataset.view)));
 function sessionTitle(s) {

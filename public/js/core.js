@@ -322,7 +322,10 @@ function showApp() {
   applyTheme(themePreference());
   $("#dashboard").hidden = false;
   const url = new URL(location.href);
-  if (url.searchParams.get("alimentation") === "1") {
+  if (["#health-ok", "#health-error"].includes(url.hash)) {
+    switchView("account");
+    history.replaceState(null, "", url.pathname);
+  } else if (url.searchParams.get("alimentation") === "1") {
     url.searchParams.delete("alimentation");
     history.replaceState(null, "", url);
     nutritionDay = today();

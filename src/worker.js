@@ -1,3 +1,4 @@
+import {googleHealth} from "./google-health.js";
 import {
   REMINDER_DAYS,
   REMINDER_HOURS,
@@ -3013,6 +3014,10 @@ async function api(r, e, p, ctx = null, apiUser = null) {
   const adminEmail = ownerEmail(e);
   const u = apiUser || (await me(r, e));
   if (!u) return json({error: "Connexion requise."}, 401);
+  if (p.startsWith("/api/google-health/")) {
+    if (apiUser || !adminEmail || u.email !== adminEmail) return json({error: "Accès réservé."}, 403);
+    return googleHealth(r, e, u.id);
+  }
   if (p === "/api/api-keys" || p.startsWith("/api/api-keys/")) {
     if (apiUser) return json({error: "Connexion par session requise."}, 403);
     return manageApiKeys(r, e, p, u.id);

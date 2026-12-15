@@ -512,6 +512,19 @@
           </form>
         </dialog>
         <section id="view-account" hidden>
+          <section class="admin-group" id="health-panel" hidden>
+            <div class="admin-group-body">
+              <h3>Google Health</h3>
+              <p class="muted">
+                Lecture seule du sommeil, de l’activité et des mesures physiologiques. Le serveur conserve le jeton
+                chiffré. Le diagnostic ne conserve aucune mesure.
+              </p>
+              <p id="health-status" role="status"></p>
+              <ul id="health-results"></ul>
+              <button type="button" id="health-action">Connecter Google Health</button>
+              <button type="button" id="health-remove" hidden>Déconnecter</button>
+            </div>
+          </section>
           <section class="admin-group" data-account-group>
             <div class="admin-group-title" role="button" tabindex="0" aria-expanded="true">
               <span class="admin-collapse-indicator">−</span><span>Profil</span>

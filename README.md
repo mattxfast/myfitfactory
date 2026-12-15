@@ -95,3 +95,13 @@ Consulter [le contrat d’intégration](docs/api-integrations.md#modifier-un-pro
 - Les valeurs nutritionnelles estimées par IA sont indicatives. L’application est destinée au suivi personnel.
 
 Le code original est publié sous la mention « Tous droits réservés ». [Licence](LICENSE) · [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md)
+
+## Google Health et Fitbit Air (pilote personnel)
+
+Le pilote est désactivé sans configuration. La migration additive v62-google-health crée la table google_health. Seul le propriétaire ADMIN_ACCOUNT_EMAIL connecté par session peut utiliser les routes sous `/api/google-health/` (GET status et callback, POST connect, diagnostic et disconnect). Les clés API et le coaching n'y ont pas accès.
+
+Dans un projet Google Cloud de test distinct, activer health.googleapis.com. Pour créer ce projet et activer le service depuis Cloud Shell, exécuter `bash scripts/google-health-project.sh IDENTIFIANT_INÉDIT` avec un identifiant disponible. Le script ne lie aucun compte de facturation. Configurer Google Auth Platform avec une audience externe en test, le compte Fitbit comme testeur et les trois permissions en lecture seule sous `https://www.googleapis.com/auth/googlehealth.` (health_metrics_and_measurements.readonly, sleep.readonly et activity_and_fitness.readonly). Créer un client Web avec le retour exact `https://<hôte-test>/api/google-health/callback`. Voir [configuration Google](https://developers.google.com/health/setup).
+
+Utiliser un Worker HTTPS et une D1 de test isolés. Définir GH_ORIGIN (origine HTTPS exacte sans barre finale), GH_CLIENT_ID, GH_CLIENT_SECRET et GH_KEY (32 octets aléatoires encodés en base64, par exemple via openssl rand -base64 32) dans les secrets de cet environnement. Ne jamais journaliser les paramètres de retour OAuth, les jetons ou les données. Désactiver les logs de requêtes contenant les URL avant essai. Ne pas réutiliser les secrets de production.
+
+Dans Mon compte, connecter Google Health puis vérifier les données. Le test recherche au moins un point par type sur 24 h (deux dates UTC pour les agrégats journaliers). Il ne mesure ni la couverture ni la provenance par appareil. Pas de stockage de mesures, de synchronisation périodique ni de score à ce stade. En mode test Google le renouvellement expire généralement après sept jours. Déconnecter pour supprimer le jeton local et demander sa révocation chez Google. En cas d'échec réseau vérifier les autorisations côté Google.

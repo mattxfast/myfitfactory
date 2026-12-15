@@ -1,0 +1,85 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {DatabaseSync} from "node:sqlite";
+import {readFileSync} from "node:fs";
+import {googleHealth} from "../src/google-health.js";
+import {SESSION_COOKIE} from "../src/auth.js";
+import {startWorker, client, ADMIN_EMAIL} from "./helpers.mjs";
+
+test("Google Health réservé au propriétaire et désactivé sans configuration", async t => {
+  const w = await startWorker();
+  t.after(() => w.stop());
+  const a = client(w.base, "203.0.113.1"),
+    b = client(w.base, "203.0.113.2");
+  const path = "/google-health/status";
+  assert.equal((await a.get(path)).status, 401);
+  for (const [actor, email] of [
+    [a, ADMIN_EMAIL],
+    [b, "bob@example.org"],
+  ])
+    assert.equal((await actor.post("/register", {email, password: "MotDePasse-Test-123"})).status, 200);
+  assert.equal((await b.get(path)).status, 403);
+  assert.equal((await a.get(path)).status, 404);
+});
+test("OAuth lié à la session, usage unique, chiffrement et diagnostic sans mesures brutes", async t => {
+  const db = new DatabaseSync(":memory:");
+  db.exec("CREATE TABLE users(id TEXT PRIMARY KEY);INSERT INTO users VALUES('a'),('b')");
+  db.exec(readFileSync("src/schema.js", "utf8").match(/CREATE TABLE IF NOT EXISTS google_health[^"]+/)[0]);
+  const origin = "https://test.example";
+  const e = {
+    GH_ORIGIN: origin,
+    GH_KEY: btoa("x".repeat(32)),
+    GH_CLIENT_ID: "test",
+    GH_CLIENT_SECRET: "test",
+    DB: {
+      prepare: q => ({
+        bind: (...args) => {
+          const stmt = db.prepare(q);
+          const values = q.includes("?1") ? [Object.fromEntries(args.map((a, i) => [String(i + 1), a]))] : args;
+          return {first: () => stmt.get(...values), run: () => ({meta: stmt.run(...values)})};
+        },
+      }),
+    },
+  };
+  const call = (path, id = "a", session = "1", method = "POST") =>
+    googleHealth(
+      new Request(origin + "/api/google-health/" + path, {
+        method,
+        headers: {Origin: origin, Cookie: SESSION_COOKIE + "=" + session},
+      }),
+      e,
+      id
+    );
+  const auth = new URL((await (await call("connect")).json()).url);
+  const scope = auth.searchParams.get("scope");
+  assert.equal(scope.split(" ").filter(s => s.endsWith(".readonly")).length, 3);
+  const cb = "callback?code=example&state=" + auth.searchParams.get("state");
+  const back = async (id, s) => (await call(cb, id, s, "GET")).headers.get("location");
+  assert.equal(await back("b", "1"), "/#health-error");
+  assert.equal(await back("a", "2"), "/#health-error");
+  let linked = false;
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    if (String(url).endsWith("/token"))
+      return Response.json({scope, access_token: "access", refresh_token: "private-refresh"});
+    if (String(url).endsWith("/revoke")) return Response.json({});
+    assert.equal(init.headers.Authorization, "Bearer access");
+    if (String(url).endsWith("/identity")) return new Response(null, {status: linked ? 200 : 400});
+    return Response.json({dataPoints: [{value: "private-data"}]});
+  });
+  assert.equal(await back("a", "1"), "/#health-error");
+  assert.equal((await call("diagnostic")).status, 409);
+  linked = true;
+  const retry = new URL((await (await call("connect")).json()).url);
+  const retryPath = "callback?code=example&state=" + retry.searchParams.get("state");
+  assert.equal((await call(retryPath, "a", "1", "GET")).headers.get("location"), "/#health-ok");
+  assert.equal((await call(retryPath, "a", "1", "GET")).headers.get("location"), "/#health-error");
+  assert.equal(await back("a", "1"), "/#health-error");
+  assert.ok(!db.prepare("SELECT secret FROM google_health").get().secret.includes("private-refresh"));
+  assert.equal((await call("diagnostic", "b")).status, 409);
+  const data = await (await call("diagnostic")).json();
+  assert.equal(data.samples.sleep, true);
+  assert.ok(!JSON.stringify(data).includes("private-data"));
+  assert.equal((await (await call("disconnect")).json()).revoked, true);
+  assert.equal((await call("diagnostic")).status, 409);
+  db.close();
+});

@@ -338,3 +338,87 @@ apiKeyForm.onsubmit = async event => {
     button.disabled = false;
   }
 };
+
+// Les appels directs évitent la file et le cache hors ligne.
+let healthVersion = 0;
+function clearGoogleHealth() {
+  healthVersion++;
+  $("#health-panel").hidden = true;
+  $("#health-results").replaceChildren();
+  $("#health-status").textContent = "";
+}
+async function loadGoogleHealth() {
+  clearGoogleHealth();
+  if (!isAdmin) return;
+  const owner = user.id,
+    version = healthVersion,
+    active = () => version === healthVersion && user?.id === owner && isAdmin;
+  const failed = location.hash === "#health-error";
+  const status = $("#health-status"),
+    action = $("#health-action"),
+    remove = $("#health-remove"),
+    results = $("#health-results");
+  const request = path => sendApi("/google-health/" + path, path === "status" ? "GET" : "POST", null, 30000);
+  let state;
+  try {
+    state = await request("status");
+  } catch {
+    return;
+  }
+  if (!active()) return;
+  $("#health-panel").hidden = false;
+  const update = connected => {
+    state.connected = connected;
+    remove.hidden = !connected;
+    action.textContent = connected ? "Vérifier les données" : "Connecter Google Health";
+    status.textContent = connected ? "Compte connecté." : "Compte non connecté.";
+  };
+  update(state.connected);
+  if (failed) status.textContent = "Autorisation refusée, incomplète ou expirée. Vérifie les trois permissions.";
+  action.disabled = remove.disabled = false;
+  const labels = {
+    "heart-rate": "Fréquence cardiaque",
+    "heart-rate-variability": "Variabilité cardiaque",
+    "daily-resting-heart-rate": "Fréquence au repos",
+    "daily-heart-rate-variability": "Variabilité quotidienne",
+    sleep: "Sommeil",
+    steps: "Pas",
+  };
+  async function run(path) {
+    if (!active()) return;
+    action.disabled = remove.disabled = true;
+    status.textContent = "Vérification en cours…";
+    results.replaceChildren();
+    try {
+      const data = await request(path);
+      if (!active()) return;
+      if (path === "connect") {
+        location.assign(data.url);
+        return;
+      }
+      if (path === "disconnect") {
+        update(false);
+        if (!data.revoked) status.textContent = "Déconnecté ici. Vérifie aussi les accès dans ton compte Google.";
+        return;
+      }
+      status.textContent =
+        "Présence sur les dernières 24 h. Pour les deux indicateurs quotidiens, hier et aujourd’hui en UTC. Vérifié le " +
+        new Date(data.end).toLocaleString("fr-FR");
+      for (const [key, label] of Object.entries(labels)) {
+        const item = document.createElement("li"),
+          value = data.samples[key];
+        item.textContent =
+          label + " — " + (value == null ? "lecture impossible" : value ? "disponible" : "aucune donnée");
+        results.append(item);
+      }
+    } catch {
+      if (active())
+        status.textContent =
+          "Vérification impossible. Vérifie le réseau et les autorisations Google. Si elles ont expiré, déconnecte puis reconnecte le compte.";
+    } finally {
+      if (active()) action.disabled = remove.disabled = false;
+    }
+  }
+  action.onclick = () => run(state.connected ? "diagnostic" : "connect");
+  remove.onclick = () => run("disconnect");
+}
