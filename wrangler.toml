@@ -27,6 +27,11 @@ required = ["ADMIN_ACCOUNT_EMAIL"]
 enabled = true
 head_sampling_rate = 1
 
+# Les URL de retour OAuth contiennent un code temporaire. Conserver les logs applicatifs.
+[observability.logs]
+enabled = true
+invocation_logs = false
+
 [triggers]
 # 03:17 UTC : purge des sessions et tentatives expirées ; chaque minute : rappels par paquets (heure de Paris).
 crons = ["17 3 * * *", "* * * * *"]
