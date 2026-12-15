@@ -11,7 +11,7 @@ dire « fais l'idée 7 ».
 
 Prochain numéro libre : **109**
 
-- [x] **108.** Santé personnelle et réserve d’énergie expérimentale (15/12/2026, import a56a6c6 et menu Santé).
+- [x] **108.** Santé personnelle et réserve d’énergie expérimentale (15/12/2026, import a56a6c6 et menu Santé 1675284).
 
 ## Fiabilité et exploitation
 

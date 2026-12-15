@@ -6,7 +6,7 @@ test("Santé : jours parisiens et isolation", async () => {
   assert.equal(localDay(midnight("2026-03-29")), "2026-03-29");
   await importHealth({HEALTH_DB: {}});
 });
-import {replay, workout} from "../src/energy.js";
+import {replay, workout} from "../public/js/energy-model.js";
 import {health} from "../src/health.js";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync} from "node:fs";
@@ -83,6 +83,15 @@ test("Santé : opt-in, isolation, import borné, ressenti et effacement", async 
   assert.equal(result.history.length, 90);
   assert.equal(result.history.at(-1).feedback.stress, 5);
   assert.equal(result.meta.latest, day);
+  const local = new Request("https://example.org/api/health?local=1&day=" + day);
+  assert.equal((await health(local, e, "b", "")).status, 404);
+  const response = await health(local, e, "a", "");
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  const {series, days, until} = await response.json();
+  assert.equal(series.length, 1);
+  Object.assign(days.at(-2), JSON.parse(series[0].payload));
+  const simulated = replay(days, day, until).at(-2);
+  assert.equal(simulated.score, result.history.at(-1).score);
   await call({action: "options", automatic: false, coach: true});
   assert.ok((await call(null, "a", true)).energy_reserve);
   await call({action: "erase"});
@@ -122,4 +131,29 @@ test("Google Health v4 : agrégats, pagination, heures de Paris et doublons", as
   });
   const data = (await collect("mock", day, "2026-10-11"))[day];
   assert.deepEqual(data, {hr: {[t]: 73}, steps: {[t]: 100}, rest: 57, hrv: 41, sleep: [[t, t + 28800000, 440]]});
+});
+test("Défaillance isolée du cardio et lecture quotidienne", async context => {
+  let attempts = 0;
+  context.mock.method(globalThis, "fetch", async url => {
+    if (url.includes("/heart-rate/")) {
+      attempts++;
+      throw new Error("offline");
+    }
+    return Response.json({});
+  });
+  const data = await collect("mock", day, "2026-10-12");
+  assert.equal(attempts, 2);
+  assert.deepEqual(data[day], {missing: ["hr"], steps: {}, sleep: []});
+});
+test("Secours sans rollUp, dédoublonnage des échantillons de pouls", async context => {
+  context.mock.method(globalThis, "fetch", async (url, init) => {
+    if (!url.includes("/heart-rate/")) return Response.json({});
+    if (init.method === "POST") throw new Error("timeout");
+    const point = (bpm, time) => ({
+      heartRate: {beatsPerMinute: bpm, sampleTime: {physicalTime: new Date(time).toISOString()}},
+    });
+    return Response.json({dataPoints: [point(60, t), point(60, t), point(80, t + 30000)]});
+  });
+  const data = await collect("mock", day, "2026-10-11");
+  assert.deepEqual(data[day].hr, {[t]: 70});
 });

@@ -1,4 +1,15 @@
-import {midnight, shift} from "./health-import.js";
+const paris = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: "Europe/Paris",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+export const localDay = t => paris.format(t);
+export const shift = (day, n) => new Date(Date.parse(day) + n * 86400000).toISOString().slice(0, 10);
+export function midnight(day) {
+  const t = Date.parse(day);
+  return localDay(t - 7200000) === day ? t - 7200000 : t - 3600000;
+}
 export const model = {
   version: "ER 0.1",
   initial: 40,

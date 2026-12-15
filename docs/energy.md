@@ -1,6 +1,6 @@
 # Réserve d’énergie · ER 0.1
 
-Estimation de bien-être, sans validation clinique ni équivalence établie avec les scores commerciaux. Les paramètres expérimentaux figurent dans src/energy.js. Les données Google Health v4 sont agrégées par fenêtre de 900 secondes et remplacées par date locale à chaque import. La date de fin rattache le sommeil au réveil. Les journées de Paris comportent 92, 96 ou 100 intervalles. Les séances proviennent de myFitFactory. Une heure incohérente exclut la séance de la courbe mais conserve sa charge quotidienne.
+Estimation de bien-être, sans validation clinique ni équivalence établie avec les scores commerciaux. Les paramètres expérimentaux figurent dans public/js/energy-model.js. Les données Google Health v4 sont agrégées par fenêtre de 900 secondes et remplacées par date locale à chaque import. La date de fin rattache le sommeil au réveil. Les journées de Paris comportent 92, 96 ou 100 intervalles. Les séances proviennent de myFitFactory. Une heure incohérente exclut la séance de la courbe mais conserve sa charge quotidienne.
 
 ## Pourquoi ces variables
 

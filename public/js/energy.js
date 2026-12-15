@@ -12,13 +12,29 @@ async function loadEnergy(day = "", period = 1) {
   box.textContent = "Calcul de ta réserve…";
   try {
     const {
-      history: rows,
+      series,
+      days,
+      day: requested,
+      until,
       meta,
       job,
       today: now,
       version,
-    } = await sendApi("/health" + (day ? "?day=" + encodeURIComponent(day) : ""), "GET", null, 30000);
+    } = await sendApi("/health?local=1" + (day ? "&day=" + encodeURIComponent(day) : ""), "GET", null, 30000);
     if (!active()) return;
+    const {replay} = await import("/js/energy-model.js");
+    if (!active()) return;
+    const map = new Map(days.map(d => [d.day, d]));
+    for (const x of series) Object.assign(map.get(x.day), JSON.parse(x.payload));
+    const rows = replay(days, requested, until).slice(-91, -1);
+    const missing = map.get(requested).missing || [];
+    const names = {
+      hr: "fréquence cardiaque",
+      steps: "pas",
+      sleep: "sommeil",
+      rest: "pouls au repos",
+      hrv: "variabilité",
+    };
     const d = rows.at(-1),
       pts = d.points;
     const fmt = date =>
@@ -166,6 +182,9 @@ async function loadEnergy(day = "", period = 1) {
           " · " +
           (d.trend > 0 ? "En hausse" : d.trend < 0 ? "En baisse" : "Stable") +
           "</p>") +
+      (missing.length
+        ? "<p>Import partiel · données non actualisées pour " + esc(missing.map(k => names[k]).join(", ")) + "</p>"
+        : "") +
       "<p>Confiance · " +
       esc(d.confidence) +
       " · " +

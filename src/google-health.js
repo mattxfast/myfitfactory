@@ -337,25 +337,26 @@ export async function healthAccess(e, userId) {
   return {access: result.access_token, connected: row.connected_at};
 }
 
-export async function points(access, type, startTime, endTime) {
+export async function points(access, type, startTime, endTime, raw = false) {
   const field = fields[type],
-    roll = type === "heart-rate" || type === "steps";
+    roll = !raw && (type === "heart-rate" || type === "steps");
   const url = new URL(
     "https://health.googleapis.com/v4/users/me/dataTypes/" + type + "/dataPoints" + (roll ? ":rollUp" : "")
   );
   const out = [];
   let pageToken;
-  for (let page = 0; page < 8; page++) {
-    const params = {pageSize: roll ? 1000 : 25, ...(pageToken ? {pageToken} : {})};
+  for (let page = 0; page < (raw ? 3 : 8); page++) {
+    const params = {pageSize: raw ? 8000 : roll ? 1000 : 25, ...(pageToken ? {pageToken} : {})};
     if (!roll)
       url.search = new URLSearchParams({
         ...params,
+        ...(raw ? {fields: "dataPoints(heartRate(sampleTime(physicalTime),beatsPerMinute)),nextPageToken"} : {}),
         filter: field + ' >= "' + startTime + '" AND ' + field + ' < "' + endTime + '"',
       });
     const res = await fetch(url.toString(), {
       headers: {Authorization: "Bearer " + access, "Content-Type": "application/json"},
       redirect: "error",
-      signal: AbortSignal.timeout(10000),
+      signal: AbortSignal.timeout(25000),
       ...(roll
         ? {method: "POST", body: JSON.stringify({...params, windowSize: "900s", range: {startTime, endTime}})}
         : {}),

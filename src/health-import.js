@@ -1,29 +1,51 @@
 import {healthAccess, points} from "./google-health.js";
-const paris = new Intl.DateTimeFormat("sv-SE", {
-  timeZone: "Europe/Paris",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-});
-export const localDay = t => paris.format(t);
-export const shift = (day, n) => new Date(Date.parse(day) + n * 86400000).toISOString().slice(0, 10);
-export function midnight(day) {
-  const t = Date.parse(day);
-  return localDay(t - 7200000) === day ? t - 7200000 : t - 3600000;
-}
+import {midnight, shift, localDay} from "../public/js/energy-model.js";
+export {midnight, shift, localDay};
 const iso = t => new Date(t).toISOString();
+// En cas d’échec de rollUp, ne conserver que la moyenne du quart d’heure.
+async function cardiacSamples(access, from, until) {
+  const rows = await points(access, "heart-rate", iso(from), iso(until), true);
+  const bins = new Map(),
+    seen = new Set();
+  for (const {heartRate} of rows) {
+    const t = Date.parse(heartRate?.sampleTime?.physicalTime),
+      hr = Number(heartRate?.beatsPerMinute);
+    if (!(t >= from && t < until && hr > 0) || seen.has(t)) continue;
+    seen.add(t);
+    const key = Math.floor(t / 900000) * 900000;
+    const bin = bins.get(key) || {sum: 0, count: 0};
+    bin.sum += hr;
+    bin.count++;
+    bins.set(key, bin);
+  }
+  if (rows.length && !bins.size) throw new Error("heart-rate format");
+  return Array.from(bins, ([key, v]) => ({startTime: iso(key), heartRate: {beatsPerMinuteAvg: v.sum / v.count}}));
+}
 export async function collect(access, start, end) {
   const days = {};
   for (let d = start; d < end; d = shift(d, 1)) days[d] = {hr: {}, steps: {}, sleep: []};
   const a = midnight(start),
     b = midnight(end);
-  await Promise.all(
-    ["heart-rate", "steps", "sleep", "daily-resting-heart-rate", "daily-heart-rate-variability"].map(async type => {
+  const types = ["heart-rate", "steps", "sleep", "daily-resting-heart-rate", "daily-heart-rate-variability"];
+  const keys = ["hr", "steps", "sleep", "rest", "hrv"];
+  const status = await Promise.allSettled(
+    types.map(async type => {
       const daily = type.startsWith("daily");
       let rows;
       for (let attempt = 0; attempt < 2; attempt++) {
         try {
-          rows = await points(access, type, daily ? start : iso(a), daily ? end : iso(b));
+          if (type === "heart-rate") {
+            rows = [];
+            for (const d of Object.keys(days)) {
+              const from = midnight(d),
+                until = midnight(shift(d, 1));
+              rows.push(
+                ...(attempt
+                  ? await cardiacSamples(access, from, until)
+                  : await points(access, type, iso(from), iso(until)))
+              );
+            }
+          } else rows = await points(access, type, daily ? start : iso(a), daily ? end : iso(b));
           break;
         } catch (err) {
           if (attempt || / 4\d\d$/.test(err.message))
@@ -59,6 +81,14 @@ export async function collect(access, start, end) {
       }
     })
   );
+  if (status.every(v => v.status === "rejected")) throw status[0].reason;
+  status.forEach((v, i) => {
+    if (v.status === "fulfilled") return;
+    for (const entry of Object.values(days)) {
+      (entry.missing ??= []).push(keys[i]);
+      delete entry[keys[i]];
+    }
+  });
   return days;
 }
 export async function importHealth(e) {
@@ -99,6 +129,17 @@ export async function importHealth(e) {
     stage = "Lecture";
     const days = await collect(auth.access, job.cursor, end);
     stage = "Enregistrement";
+    if (days[job.cursor].missing) {
+      const previous = await sql(
+        "SELECT day,payload FROM energy_days WHERE user_id=? AND day>=? AND day<?",
+        job.cursor,
+        end
+      ).all();
+      for (const row of previous.results) {
+        const old = JSON.parse(row.payload);
+        for (const key of days[row.day].missing) if (old[key] != null) days[row.day][key] = old[key];
+      }
+    }
     await db.batch([
       ...Object.entries(days).map(([day, data]) =>
         db

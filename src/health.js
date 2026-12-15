@@ -1,7 +1,7 @@
 import {personalEnergy} from "./auth.js";
 import {json} from "./http.js";
 import {midnight, shift, localDay} from "./health-import.js";
-import {replay, model, workout} from "./energy.js";
+import {replay, model, workout} from "../public/js/energy-model.js";
 import {sessionResultView, storedSessionResult} from "./session-results.js";
 const valid = d =>
   typeof d === "string" && /^\d{4}-\d\d-\d\d$/.test(d) && Number.isFinite(Date.parse(d)) && shift(d, 0) === d;
@@ -89,7 +89,8 @@ export async function health(r, e, id, prSelect, coach = false) {
   ]);
   const map = {};
   for (let k = from; k <= to; k = shift(k, 1)) map[k] = {day: k, workouts: []};
-  for (const x of raw.results) Object.assign(map[x.day], JSON.parse(x.payload));
+  const local = !coach && url.searchParams.get("local") === "1";
+  if (!local) for (const x of raw.results) Object.assign(map[x.day], JSON.parse(x.payload));
   for (const x of feel.results) map[x.day].feedback = x;
   for (const x of sessions.results) {
     const summary = sessionResultView(
@@ -101,6 +102,17 @@ export async function health(r, e, id, prSelect, coach = false) {
     if (!Number.isFinite(w.start) || localDay(w.start) !== x.session_date) w.start = null;
     map[x.session_date].workouts.push(w);
   }
+  if (local)
+    return json({
+      series: raw.results,
+      days: Object.values(map),
+      day,
+      today,
+      job,
+      meta,
+      version: model.version,
+      until: Math.min(Date.now(), midnight(to)),
+    });
   const history = replay(Object.values(map), day, Math.min(Date.now(), midnight(to))).slice(-91, -1);
   const current = history.at(-1);
   if (coach)
