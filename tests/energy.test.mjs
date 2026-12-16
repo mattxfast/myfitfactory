@@ -74,6 +74,13 @@ test("Santé : opt-in, isolation, import borné, ressenti et effacement", async 
       coach
     );
   assert.equal((await call(null, "b")).status, 404);
+  const settings = new Request("https://example.org/api/health?settings=1");
+  assert.equal((await health(settings, e, "b", "")).status, 404);
+  assert.equal((await call({action: "options", automatic: true, coach: false})).status, 200);
+  const prefs = await (await health(settings, e, "a", "")).json();
+  assert.deepEqual(Object.keys(prefs).sort(), ["job", "synced", "today"]);
+  assert.equal(prefs.job.automatic, 1);
+  assert.equal(prefs.job.cursor, prefs.job.until_day);
   assert.equal((await call({action: "sync", from: "2026-01-01", to: day})).status, 400);
   assert.equal((await call({action: "sync", from: day, to: day})).status, 200);
   assert.deepEqual(await call(null, "a", true), {});

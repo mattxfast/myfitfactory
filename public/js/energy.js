@@ -17,7 +17,6 @@ async function loadEnergy(day = "", period = 1) {
       day: requested,
       until,
       meta,
-      job,
       today: now,
       version,
     } = await sendApi("/health?local=1" + (day ? "&day=" + encodeURIComponent(day) : ""), "GET", null, 30000);
@@ -49,8 +48,6 @@ async function loadEnergy(day = "", period = 1) {
     const signed = n => (n == null ? "—" : (n > 0 ? "+" : "") + n);
     const sleep = m => (m == null ? "—" : Math.floor(m / 60) + " h " + String(Math.round(m % 60)).padStart(2, "0"));
     const item = (k, v) => "<div><span>" + esc(k) + "</span><strong>" + esc(String(v ?? "—")) + "</strong></div>";
-    const dateInput = (id, value) =>
-      '<input type="date" id="' + id + '" min="2000-01-01" max="' + esc(now) + '" value="' + esc(value) + '" required>';
     const select = [1, 7, 30, 90]
       .map(
         n =>
@@ -65,7 +62,6 @@ async function loadEnergy(day = "", period = 1) {
           "</button>"
       )
       .join("");
-    const progress = job && !job.error && job.cursor < job.until_day;
     const latest =
       meta.latest && meta.latest !== d.day
         ? '<button class="primary" id="er-latest">Dernières mesures · ' + esc(fmt(meta.latest)) + "</button>"
@@ -144,24 +140,6 @@ async function loadEnergy(day = "", period = 1) {
         )
         .join("") +
       "</div>";
-    const fields = [
-      ["fatigue", "Fatigue"],
-      ["stress", "Stress ressenti"],
-      ["soreness", "Courbatures"],
-    ]
-      .map(
-        ([key, title]) =>
-          "<label>" +
-          esc(title) +
-          '<select name="' +
-          key +
-          '" required><option value="">—</option>' +
-          [1, 2, 3, 4, 5]
-            .map(v => "<option " + (d.feedback[key] === v ? "selected" : "") + ">" + v + "</option>")
-            .join("") +
-          "</select></label>"
-      )
-      .join("");
     box.innerHTML =
       `<div class="weekbar card"><div class="weeknav">
 <button class="smallbtn" id="er-prev" aria-label="Jour précédent" ${d.day === "2000-01-01" ? "disabled" : ""}>‹</button>
@@ -223,35 +201,9 @@ async function loadEnergy(day = "", period = 1) {
           Object.entries(d.muscles)
             .map(([k, v]) => item(k, v + "/100"))
             .join("") +
-          "</div><small>Estimation indirecte selon les mouvements reconnus et le ressenti.</small>"
+          "</div><small>Estimation indirecte selon les mouvements reconnus.</small>"
         : "") +
-      "<small>Modèle expérimental de bien-être. Croise ces estimations avec ton ressenti avant de choisir ton entraînement.</small></section>" +
-      '<div class="weekheading"><h2>Mon ressenti</h2></div><form class="er-panel card" id="er-feel"><small>1 · très faible à 5 · très élevé</small><div class="er-grid">' +
-      fields +
-      '</div><button class="primary">Enregistrer mon ressenti</button></form>' +
-      '<div class="weekheading"><h2>Google Health</h2></div><section class="er-panel card"><p>Dernière synchronisation · ' +
-      esc(meta.synced ? new Date(meta.synced).toLocaleString("fr-FR", {timeZone: "Europe/Paris"}) : "aucune") +
-      "</p><p>" +
-      esc(
-        job?.error
-          ? "Import interrompu · " + job.error + " · Vérifie la connexion dans Mon compte puis relance l’import."
-          : progress
-            ? "Import en cours à partir du " + fmt(job.cursor)
-            : "Heure de Paris · 90 jours maximum par import."
-      ) +
-      '</p><button class="smallbtn" id="er-refresh">Actualiser</button><form id="er-sync"><div class="er-row"><label>Du ' +
-      dateInput("er-from", new Date(Date.parse(d.day) - 29 * 86400000).toISOString().slice(0, 10)) +
-      "</label><label>Au " +
-      dateInput("er-to", d.day) +
-      '</label></div><button class="primary">Importer cette période</button></form>' +
-      (job
-        ? '<form id="er-options"><label><input type="checkbox" name="automatic" ' +
-          (job.automatic ? "checked" : "") +
-          '> Synchroniser hier et aujourd’hui chaque heure</label><label><input type="checkbox" name="coach" ' +
-          (job.coach ? "checked" : "") +
-          "> Partager mon bilan énergétique avec les clients autorisés de l’API de coaching (dont MCP)</label><button class='primary'>Enregistrer mes préférences</button></form>"
-        : "") +
-      '<button class="smallbtn" id="er-account">Gérer la connexion</button><button class="primary delete" id="er-erase">Effacer les données Santé</button></section>';
+      "<small>Estimation expérimentale de bien-être.</small></section>";
     const open = (date, n = 1) => loadEnergy(date, n);
     $("#er-day").onchange = e => {
       if (e.target.value) open(e.target.value, period);
@@ -260,8 +212,6 @@ async function loadEnergy(day = "", period = 1) {
     $("#er-next").onclick = () => open(addDays(d.day, 1), period);
     $("#er-today").onclick = () => open(now, period);
     if (latest) $("#er-latest").onclick = () => open(meta.latest);
-    $("#er-refresh").onclick = () => open(d.day, period);
-    $("#er-account").onclick = () => switchView("account");
     box.querySelectorAll("[data-days]").forEach(b => (b.onclick = () => open(d.day, +b.dataset.days)));
     box.querySelectorAll("[data-date]").forEach(b => (b.onclick = () => open(b.dataset.date)));
     if (period === 1 && pts.length) {
@@ -291,44 +241,6 @@ async function loadEnergy(day = "", period = 1) {
         )
       );
     }
-    const save = async body => {
-      if (!active()) return;
-      try {
-        await sendApi("/health", "POST", body);
-        if (active()) open(d.day, period);
-      } catch (err) {
-        if (active()) alert(err.message);
-      }
-    };
-    $("#er-feel").onsubmit = e => {
-      e.preventDefault();
-      const f = e.target.elements;
-      save({
-        action: "feedback",
-        day: d.day,
-        stress: +f.stress.value,
-        fatigue: +f.fatigue.value,
-        soreness: +f.soreness.value,
-      });
-    };
-    $("#er-sync").onsubmit = e => {
-      e.preventDefault();
-      save({action: "sync", from: $("#er-from").value, to: $("#er-to").value});
-    };
-    if (job)
-      $("#er-options").onsubmit = e => {
-        e.preventDefault();
-        const f = e.target.elements;
-        save({action: "options", automatic: f.automatic.checked, coach: f.coach.checked});
-      };
-    $("#er-erase").onclick = () => {
-      if (
-        confirm(
-          "Effacer définitivement les mesures importées, le ressenti et les préférences Santé ? La connexion Google et les séances sont conservées."
-        )
-      )
-        save({action: "erase"});
-    };
   } catch (err) {
     if (active()) box.textContent = "Santé indisponible · " + err.message;
   }

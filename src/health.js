@@ -13,6 +13,10 @@ export async function health(r, e, id, prSelect, coach = false) {
     url = new URL(r.url),
     invalid = () => json({error: "Vérifie les dates et les valeurs."}, 400);
   const job = await sql("SELECT cursor,until_day,error,automatic,coach FROM energy_import WHERE user_id=?").first();
+  if (!coach && r.method === "GET" && url.searchParams.get("settings") === "1") {
+    const {synced} = await sql("SELECT max(synced) synced FROM energy_days WHERE user_id=?").first();
+    return json({today, job, synced});
+  }
   if (coach && !job?.coach) return {};
   if (!coach && r.method === "POST") {
     const b = await r.json().catch(() => null);
@@ -42,10 +46,14 @@ export async function health(r, e, id, prSelect, coach = false) {
         Date.now()
       ).run();
       if (!saved.meta.changes) return json({error: "Import en cours, réessaie dans une minute."}, 409);
-    } else if (b.action === "options" && job && typeof b.automatic === "boolean" && typeof b.coach === "boolean") {
-      await e.HEALTH_DB.prepare("UPDATE energy_import SET automatic=?,coach=? WHERE user_id=?")
-        .bind(+b.automatic, +b.coach, id)
-        .run();
+    } else if (b.action === "options" && typeof b.automatic === "boolean" && typeof b.coach === "boolean") {
+      await sql(
+        "INSERT INTO energy_import(user_id,cursor,until_day,automatic,coach) VALUES(?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET automatic=excluded.automatic,coach=excluded.coach",
+        today,
+        today,
+        +b.automatic,
+        +b.coach
+      ).run();
     } else if (
       b.action === "feedback" &&
       valid(b.day) &&

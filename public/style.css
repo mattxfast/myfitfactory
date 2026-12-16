@@ -6186,6 +6186,17 @@ button:active:not(:disabled) {
     width: 100%;
   }
 }
+#health-settings:not(:empty) {
+  margin-top: var(--content-item-gap);
+}
+#er-message:empty {
+  display: none;
+}
+#er-options,
+#er-sync {
+  border-top: 1px solid var(--line);
+  padding-top: var(--section-content-gap);
+}
 #er-sync .er-row label {
   flex: 1 1 130px;
 }
@@ -6206,8 +6217,7 @@ button:active:not(:disabled) {
 }
 .er-panel :is(p, h4, label),
 .er-panel form,
-.er-panel form .primary,
-#er-feel .primary {
+.er-panel form .primary {
   margin: 0;
 }
 .er-panel label {
@@ -6245,14 +6255,10 @@ button:active:not(:disabled) {
     800 36px/1 Manrope,
     sans-serif;
 }
-.er-grid,
 .er-period,
 .er-table {
   display: grid;
   gap: var(--content-item-gap);
-}
-.er-grid {
-  grid-template-columns: repeat(auto-fit, minmax(min(126px, 100%), 1fr));
 }
 .er-period {
   grid-template-columns: repeat(4, minmax(0, 1fr));

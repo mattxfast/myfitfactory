@@ -345,6 +345,7 @@ function clearGoogleHealth() {
   healthVersion++;
   $("#health-panel").hidden = true;
   $("#health-results").replaceChildren();
+  $("#health-settings").replaceChildren();
   $("#health-status").textContent = "";
 }
 async function loadGoogleHealth() {
@@ -392,6 +393,7 @@ async function loadGoogleHealth() {
   if (!active()) return;
   const update = connected => {
     state.connected = connected;
+    loadHealthSettings(active, connected);
     remove.hidden = !connected;
     action.textContent = connected ? "Vérifier les données" : "Connecter Google Health";
     status.textContent = connected ? "Compte connecté." : "Compte non connecté.";
@@ -549,4 +551,71 @@ async function loadGoogleHealth() {
   }
   action.onclick = () => run(state.connected ? "diagnostic" : "connect");
   remove.onclick = () => run("disconnect");
+}
+
+// Les paramètres du compte ne chargent ni mesures ni séances.
+async function loadHealthSettings(active, connected, notice = "") {
+  const box = $("#health-settings");
+  if (!active()) return;
+  box.textContent = "Chargement des réglages…";
+  try {
+    const {today: now, job, synced} = await sendApi("/health?settings=1", "GET");
+    if (!active()) return;
+    const progress = job && !job.error && job.cursor < job.until_day;
+    const status = job?.error
+      ? "Import interrompu · " + job.error
+      : progress
+        ? "Import en cours · prochaine journée le " + job.cursor.split("-").reverse().join("/")
+        : "";
+    box.innerHTML = `<section class="er-panel card">
+ <p>Dernière synchronisation · ${esc(synced ? new Date(synced).toLocaleString("fr-FR", {timeZone: "Europe/Paris"}) : "aucune")}</p>
+ <p role="status" id="er-message">${esc([notice, status].filter(Boolean).join(" · "))}</p>
+ <button type="button" class="smallbtn" id="er-refresh">Actualiser l’état</button>
+ <form id="er-options">
+ <label><input type="checkbox" name="automatic" ${job?.automatic ? "checked" : ""}> Synchroniser automatiquement chaque heure</label>
+ <small>Hier et aujourd’hui, heure de Paris. La synchronisation nécessite une connexion Google Health active.</small>
+ <label><input type="checkbox" name="coach" ${job?.coach ? "checked" : ""}> Partager mon bilan énergétique avec les clients autorisés de l’API de coaching (dont MCP)</label>
+ <button class="primary">Enregistrer mes préférences</button></form>
+ <form id="er-sync"><strong>Importer une période</strong>
+ <small>90 jours maximum, dates incluses</small>
+ <div class="er-row"><label>Du <input type="date" name="from" min="2000-01-01" max="${esc(now)}" value="${esc(addDays(now, -29))}" required></label>
+ <label>Au <input type="date" name="to" min="2000-01-01" max="${esc(now)}" value="${esc(now)}" required></label></div>
+ <button class="primary" ${!connected || progress ? "disabled" : ""}>Importer cette période</button></form>
+ <button type="button" class="primary delete" id="er-erase">Effacer les données Santé</button></section>`;
+    const save = async (body, message) => {
+      if (!active()) return;
+      const buttons = box.querySelectorAll("button");
+      buttons.forEach(b => (b.disabled = true));
+      try {
+        await sendApi("/health", "POST", body);
+        if (active()) await loadHealthSettings(active, connected, message);
+      } catch (err) {
+        if (!active()) return;
+        $("#er-message").textContent = err.message;
+        buttons.forEach(b => (b.disabled = false));
+        $("#er-sync button").disabled = !connected || progress;
+      }
+    };
+    $("#er-refresh").onclick = () => loadHealthSettings(active, connected);
+    $("#er-options").onsubmit = e => {
+      e.preventDefault();
+      const f = e.target.elements;
+      save({action: "options", automatic: f.automatic.checked, coach: f.coach.checked}, "Préférences enregistrées");
+    };
+    $("#er-sync").onsubmit = e => {
+      e.preventDefault();
+      const f = e.target.elements;
+      save({action: "sync", from: f.from.value, to: f.to.value}, "Import demandé");
+    };
+    $("#er-erase").onclick = () => {
+      if (
+        confirm(
+          "Effacer définitivement les mesures importées, les anciens ressentis et les préférences Santé ? La connexion Google et les séances sont conservées."
+        )
+      )
+        save({action: "erase"}, "Données effacées");
+    };
+  } catch (err) {
+    if (active()) box.textContent = "Réglages indisponibles · " + err.message;
+  }
 }
