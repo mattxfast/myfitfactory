@@ -292,18 +292,18 @@ function renderAdmin(users, movements = []) {
       .join("") || `<p class="muted">Aucun sport.</p>`;
   // Demandes de rôle coach à valider en tête de liste.
   const owner = users.some(u => u.is_owner && u.id === user.id);
+  const crown =
+    '<svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l5 5 4-7 4 7 5-5-2 11H5zM6 20h12"/></svg>';
   function accessControls(u) {
     return [
-      ["is_ai", "IA"],
-      ["is_premium", "Premium"],
+      ["is_ai", "IA", AI_ICON],
+      ["is_premium", "Premium", crown],
     ]
-      .map(([key, label]) =>
-        owner && !u.is_owner
-          ? `<button class="smallbtn" data-access="${key}" data-member="${esc(u.id)}" aria-pressed="${u[key]}">${label}</button>`
-          : u[key]
-            ? " · " + label
-            : ""
-      )
+      .map(([key, label, icon]) => {
+        const locked = !owner || u.is_owner;
+        const title = locked ? "Accès " + label : (u[key] ? "Retirer" : "Accorder") + " l’accès " + label;
+        return `<button type="button" class="smallbtn reorder-toggle ${u[key] ? "active" : ""}" data-access="${key}" data-member="${esc(u.id)}" aria-label="Accès ${label}" title="${title}" aria-pressed="${u[key]}" ${locked ? "disabled" : ""}>${icon}</button>`;
+      })
       .join("");
   }
   $("#userlist").innerHTML =
@@ -311,7 +311,7 @@ function renderAdmin(users, movements = []) {
       .sort((a, b) => (b.coach_status === "pending") - (a.coach_status === "pending"))
       .map(
         u =>
-          `<div class="admin-row"><span>${esc([u.first_name, u.last_name].filter(Boolean).join(" ") || u.email)}${u.first_name || u.last_name ? ` <small class="muted">${esc(u.email)}</small>` : ""} <small class="muted">· ${u.is_owner ? "admin principal" : u.is_admin ? "admin" : "utilisateur"}${u.coach_status === "approved" ? " · coach" : u.coach_status === "pending" ? " · demande de coach à valider" : ""}${u.is_active ? "" : " · inactif"}</small><br>${accessControls(u)}</span><span class="admin-row-actions"><button class="smallbtn reorder-toggle ${u.coach_status === "approved" ? "active" : ""}" data-coach-user="${u.id}" aria-pressed="${u.coach_status === "approved"}" aria-label="${u.coach_status === "approved" ? "Retirer le rôle de coach" : u.coach_status === "pending" ? "Valider ou refuser la demande de coach" : "Nommer coach"}" title="${u.coach_status === "approved" ? "Retirer le rôle de coach" : u.coach_status === "pending" ? "Valider ou refuser la demande de coach" : "Nommer coach"}" ${u.is_active ? "" : "disabled"}><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6v3H9z"/><path d="M9 5H6v16h12V5h-3"/><path d="M9 12h6"/><path d="M9 16h4"/></svg></button><button class="smallbtn reorder-toggle ${u.is_admin || u.is_owner ? "active" : ""}" data-admin-user="${u.id}" aria-pressed="${!!(u.is_admin || u.is_owner)}" aria-label="${u.is_admin ? "Retirer les droits d’administration" : "Nommer administrateur"}" title="${u.is_owner ? "Administrateur principal (ADMIN_ACCOUNT_EMAIL)" : u.is_admin ? "Retirer les droits d’administration" : "Nommer administrateur"}" ${u.is_owner || u.id === user.id || !u.is_active ? "disabled" : ""}><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v5c0 4.4 3 8.3 7 9.5 4-1.2 7-5.1 7-9.5V6z"/></svg></button><button class="smallbtn" data-reset-user="${u.id}" aria-label="Lien de réinitialisation du mot de passe" title="Lien de réinitialisation du mot de passe" ${u.is_active ? "" : "disabled"}>🔑</button><button class="smallbtn delete" data-toggle-user="${u.id}" aria-label="${u.is_active ? "Désactiver" : "Réactiver"}" title="${u.is_active ? "Désactiver" : "Réactiver"}" ${u.id === user.id || u.is_owner ? "disabled" : ""}>${u.is_active ? "×" : "↻"}</button></span></div>`
+          `<div class="admin-row"><span>${esc([u.first_name, u.last_name].filter(Boolean).join(" ") || u.email)}${u.first_name || u.last_name ? ` <small class="muted">${esc(u.email)}</small>` : ""} <small class="muted">· ${u.is_owner ? "admin principal" : u.is_admin ? "admin" : "utilisateur"}${u.coach_status === "approved" ? " · coach" : u.coach_status === "pending" ? " · demande de coach à valider" : ""}${u.is_active ? "" : " · inactif"}</small></span><span class="admin-row-actions">${accessControls(u)}<button class="smallbtn reorder-toggle ${u.coach_status === "approved" ? "active" : ""}" data-coach-user="${u.id}" aria-pressed="${u.coach_status === "approved"}" aria-label="${u.coach_status === "approved" ? "Retirer le rôle de coach" : u.coach_status === "pending" ? "Valider ou refuser la demande de coach" : "Nommer coach"}" title="${u.coach_status === "approved" ? "Retirer le rôle de coach" : u.coach_status === "pending" ? "Valider ou refuser la demande de coach" : "Nommer coach"}" ${u.is_active ? "" : "disabled"}><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6v3H9z"/><path d="M9 5H6v16h12V5h-3"/><path d="M9 12h6"/><path d="M9 16h4"/></svg></button><button class="smallbtn reorder-toggle ${u.is_admin || u.is_owner ? "active" : ""}" data-admin-user="${u.id}" aria-pressed="${!!(u.is_admin || u.is_owner)}" aria-label="${u.is_admin ? "Retirer les droits d’administration" : "Nommer administrateur"}" title="${u.is_owner ? "Administrateur principal (ADMIN_ACCOUNT_EMAIL)" : u.is_admin ? "Retirer les droits d’administration" : "Nommer administrateur"}" ${u.is_owner || u.id === user.id || !u.is_active ? "disabled" : ""}><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v5c0 4.4 3 8.3 7 9.5 4-1.2 7-5.1 7-9.5V6z"/></svg></button><button class="smallbtn" data-reset-user="${u.id}" aria-label="Lien de réinitialisation du mot de passe" title="Lien de réinitialisation du mot de passe" ${u.is_active ? "" : "disabled"}>🔑</button><button class="smallbtn delete" data-toggle-user="${u.id}" aria-label="${u.is_active ? "Désactiver" : "Réactiver"}" title="${u.is_active ? "Désactiver" : "Réactiver"}" ${u.id === user.id || u.is_owner ? "disabled" : ""}>${u.is_active ? "×" : "↻"}</button></span></div>`
       )
       .join("") || `<p class="muted">Aucun utilisateur.</p>`;
   $("#userlist")
@@ -320,12 +320,7 @@ function renderAdmin(users, movements = []) {
       button.onclick = async () => {
         const member = users.find(u => u.id === button.dataset.member);
         const key = button.dataset.access;
-        if (
-          !confirm(
-            (member[key] ? "Retirer" : "Accorder") + " l’accès " + button.textContent + " à " + member.email + " ?"
-          )
-        )
-          return;
+        if (!confirm(button.title + " à " + member.email + " ?")) return;
         try {
           await sendApi("/admin/users/" + member.id, "PUT", {
             is_ai: member.is_ai,
