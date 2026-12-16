@@ -48,13 +48,15 @@ async function loadEnergy(day = "", period = 1) {
       new Date(t).toLocaleTimeString("fr-FR", {hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris"});
     const signed = n => (n == null ? "—" : (n > 0 ? "+" : "") + n);
     const sleep = m => (m == null ? "—" : Math.floor(m / 60) + " h " + String(Math.round(m % 60)).padStart(2, "0"));
-    const item = (k, v) => "<div><small>" + esc(k) + "</small><strong>" + esc(String(v ?? "—")) + "</strong></div>";
+    const item = (k, v) => "<div><span>" + esc(k) + "</span><strong>" + esc(String(v ?? "—")) + "</strong></div>";
     const dateInput = (id, value) =>
       '<input type="date" id="' + id + '" min="2000-01-01" max="' + esc(now) + '" value="' + esc(value) + '" required>';
     const select = [1, 7, 30, 90]
       .map(
         n =>
-          '<button data-days="' +
+          '<button class="' +
+          (period === n ? "primary" : "smallbtn") +
+          '" data-days="' +
           n +
           '" aria-pressed="' +
           (period === n) +
@@ -126,7 +128,7 @@ async function loadEnergy(day = "", period = 1) {
       list
         .map(
           x =>
-            '<button data-date="' +
+            '<button class="smallbtn" data-date="' +
             esc(x.day) +
             '">' +
             esc(x.day.slice(5).split("-").reverse().join("/")) +
@@ -161,14 +163,17 @@ async function loadEnergy(day = "", period = 1) {
       )
       .join("");
     box.innerHTML =
-      '<header class="er-row"><h2>Santé</h2><small>Privé · ' +
-      esc(version) +
-      '</small></header><div class="er-row"><label>Journée ' +
-      dateInput("er-day", d.day) +
-      '</label><button id="er-today">Aujourd’hui</button></div><div class="er-period">' +
+      `<div class="weekbar card"><div class="weeknav">
+<button class="smallbtn" id="er-prev" aria-label="Jour précédent" ${d.day === "2000-01-01" ? "disabled" : ""}>‹</button>
+<div class="weekdate-label"><button type="button" class="week-current" id="er-today" title="Revenir à aujourd’hui" aria-label="Revenir à aujourd’hui">${d.day === now ? "Aujourd’hui" : "Journée du"}</button>
+<input id="er-day" type="date" aria-label="Journée du" value="${esc(d.day)}" min="2000-01-01" max="${esc(now)}"></div>
+<button class="smallbtn" id="er-next" aria-label="Jour suivant" ${d.day >= now ? "disabled" : ""}>›</button>
+</div></div><div class="er-period" role="group" aria-label="Période">` +
       select +
       "</div>" +
-      '<section class="er-panel"><small>ENERGY RESERVE · ' +
+      '<div class="weekheading"><h2>Energy Reserve</h2><span>Privé · ' +
+      esc(version) +
+      '</span></div><section class="er-panel card"><small>' +
       esc(fmt(d.day)) +
       '</small><div class="er-score">' +
       (d.score == null ? "—" : d.score) +
@@ -191,7 +196,7 @@ async function loadEnergy(day = "", period = 1) {
       d.coverage +
       " % des intervalles renseignés</p>" +
       (d.calibrating ? "<p>Calibration · départ estimé à 40/100 après interruption ou au premier relevé.</p>" : "") +
-      '<div class="er-grid">' +
+      '<div class="nutrition-energy">' +
       item("Au réveil", d.wake) +
       item("Depuis le réveil", d.wake != null && d.score != null ? signed(d.score - d.wake) : "—") +
       item("Recharge", d.coverage ? "+" + d.gain : "—") +
@@ -199,32 +204,32 @@ async function loadEnergy(day = "", period = 1) {
       "</div>" +
       latest +
       "</section>" +
-      '<section class="er-panel"><h3>' +
+      '<div class="weekheading"><h2>' +
       (period === 1 ? "Au fil de la journée" : "Historique · " + period + " jours") +
-      "</h3>" +
+      '</h2></div><section class="er-panel card">' +
       (period === 1 ? chartBody : table) +
       "</section>" +
-      '<section class="er-panel"><h3>Récupération</h3><div class="er-grid">' +
+      '<div class="weekheading"><h2>Récupération</h2></div><section class="er-panel card"><div class="nutrition-energy">' +
       item("Sommeil", sleep(d.minutes)) +
       item("VFC", d.hrv ? Math.round(d.hrv) + " ms" : null) +
       item("FC au repos", d.rest ? d.rest + " bpm" : null) +
       item("Disponibilité", d.readiness == null ? null : d.readiness + "/100") +
       item("Séances", d.sessions) +
-      item("Charge · 7 j précédents", d.load7 + " min pondérées") +
+      item("Charge pondérée · 7 j", d.load7 + " min") +
       "</div>" +
       d.factors.map(s => "<p>" + esc(s) + "</p>").join("") +
       (Object.keys(d.muscles).length
-        ? '<h4>Récupération musculaire estimée</h4><div class="er-grid">' +
+        ? '<h4>Récupération musculaire estimée</h4><div class="nutrition-energy">' +
           Object.entries(d.muscles)
             .map(([k, v]) => item(k, v + "/100"))
             .join("") +
           "</div><small>Estimation indirecte selon les mouvements reconnus et le ressenti.</small>"
         : "") +
       "<small>Modèle expérimental de bien-être. Croise ces estimations avec ton ressenti avant de choisir ton entraînement.</small></section>" +
-      '<form class="er-panel" id="er-feel"><h3>Mon ressenti</h3><small>1 · très faible à 5 · très élevé</small><div class="er-grid">' +
+      '<div class="weekheading"><h2>Mon ressenti</h2></div><form class="er-panel card" id="er-feel"><small>1 · très faible à 5 · très élevé</small><div class="er-grid">' +
       fields +
       '</div><button class="primary">Enregistrer mon ressenti</button></form>' +
-      '<section class="er-panel"><h3>Google Health</h3><p>Dernière synchronisation · ' +
+      '<div class="weekheading"><h2>Google Health</h2></div><section class="er-panel card"><p>Dernière synchronisation · ' +
       esc(meta.synced ? new Date(meta.synced).toLocaleString("fr-FR", {timeZone: "Europe/Paris"}) : "aucune") +
       "</p><p>" +
       esc(
@@ -234,7 +239,7 @@ async function loadEnergy(day = "", period = 1) {
             ? "Import en cours à partir du " + fmt(job.cursor)
             : "Heure de Paris · 90 jours maximum par import."
       ) +
-      '</p><button id="er-refresh">Actualiser</button><form id="er-sync"><div class="er-row"><label>Du ' +
+      '</p><button class="smallbtn" id="er-refresh">Actualiser</button><form id="er-sync"><div class="er-row"><label>Du ' +
       dateInput("er-from", new Date(Date.parse(d.day) - 29 * 86400000).toISOString().slice(0, 10)) +
       "</label><label>Au " +
       dateInput("er-to", d.day) +
@@ -244,14 +249,16 @@ async function loadEnergy(day = "", period = 1) {
           (job.automatic ? "checked" : "") +
           '> Synchroniser hier et aujourd’hui chaque heure</label><label><input type="checkbox" name="coach" ' +
           (job.coach ? "checked" : "") +
-          "> Partager mon bilan énergétique avec les clients autorisés de l’API de coaching (dont MCP)</label><button>Enregistrer mes préférences</button></form>"
+          "> Partager mon bilan énergétique avec les clients autorisés de l’API de coaching (dont MCP)</label><button class='primary'>Enregistrer mes préférences</button></form>"
         : "") +
-      '<button id="er-account">Gérer la connexion</button><button class="delete" id="er-erase">Effacer les données Santé</button></section>';
+      '<button class="smallbtn" id="er-account">Gérer la connexion</button><button class="primary delete" id="er-erase">Effacer les données Santé</button></section>';
     const open = (date, n = 1) => loadEnergy(date, n);
     $("#er-day").onchange = e => {
       if (e.target.value) open(e.target.value, period);
     };
-    $("#er-today").onclick = () => open(now);
+    $("#er-prev").onclick = () => open(addDays(d.day, -1), period);
+    $("#er-next").onclick = () => open(addDays(d.day, 1), period);
+    $("#er-today").onclick = () => open(now, period);
     if (latest) $("#er-latest").onclick = () => open(meta.latest);
     $("#er-refresh").onclick = () => open(d.day, period);
     $("#er-account").onclick = () => switchView("account");
