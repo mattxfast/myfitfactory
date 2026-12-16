@@ -45,6 +45,7 @@ function syncAiForm() {
 }
 // origin : page où revenir après la génération (Séances pour la semaine et le WOD du jour, Programmes sinon).
 async function openAiDialog(mode, pid, wodId = null, week = null, origin = mode === "week" ? "sessions" : "programs") {
+  if (!user?.is_ai) return;
   const dialog = $("#aidialog"),
     form = $("#aiform"),
     f = form.elements,

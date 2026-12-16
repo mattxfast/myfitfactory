@@ -43,6 +43,12 @@ before(async () => {
   await admin.post("/register", {email: ADMIN_EMAIL, password: PASSWORD});
   await alice.post("/register", {email: "alice@test.local", password: PASSWORD});
   await bob.post("/register", {email: "bob@test.local", password: PASSWORD});
+  for (const member of [alice, bob])
+    assert.equal(
+      (await admin.put("/admin/users/" + (await member.get("/me")).data.user.id, {is_ai: true, is_premium: true}))
+        .status,
+      200
+    );
   for (const name of ["Back squat", "Pull-up"])
     await admin.post("/admin/movements", {name, measurement_method: "load"});
   catalog = (await alice.get("/movement-catalog")).data.movements;

@@ -797,6 +797,21 @@ label > input[type="date"] {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+.no-ai
+  :is(
+    [data-ai-program],
+    [data-ai-week],
+    [data-ai-wod],
+    [data-ai-wod-week],
+    [data-newwod="ai"],
+    #manualwodai,
+    #pickmealphoto,
+    #showmealmanual,
+    #findmealfoods,
+    [data-daily-regenerate]
+  ) {
+  display: none;
+}
 .navtab[hidden],
 .navtabs[hidden] {
   display: none;
@@ -2088,6 +2103,10 @@ button:disabled {
   line-height: 1;
   flex: 0 0 auto;
 }
+#userlist [data-access] {
+  margin: 4px 6px 0 0;
+}
+#userlist [data-access][aria-pressed="true"],
 #view-programs .reorder-toggle.active,
 #view-admin .reorder-toggle.active,
 #view-box .reorder-toggle.active {

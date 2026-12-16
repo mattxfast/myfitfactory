@@ -257,7 +257,7 @@ function openMeal(meal) {
     scanned,
     analysis: others.length ? {items: others, confidence: meal.confidence, remarks: meal.remarks} : null,
     action: null,
-    aiEnabled: true,
+    aiEnabled: !!user?.is_ai,
     showIndicators: !!meal,
     revision: 0,
     saving: false,

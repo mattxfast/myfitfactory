@@ -2,7 +2,7 @@
 import {test, before, after} from "node:test";
 import assert from "node:assert/strict";
 import {createServer} from "node:http";
-import {startWorker, client, today} from "./helpers.mjs";
+import {startWorker, client, today, ADMIN_EMAIL} from "./helpers.mjs";
 
 const PASSWORD = "MotDePasse-Test-123";
 const PRODUCTS = {
@@ -74,7 +74,7 @@ before(async () => {
     OPENAI_API_URL: `http://127.0.0.1:${openai.address().port}/v1/responses`,
   });
   alice = client(worker.base);
-  await alice.post("/register", {email: "alice@test.local", password: PASSWORD});
+  await alice.post("/register", {email: ADMIN_EMAIL, password: PASSWORD});
 });
 after(() => {
   worker?.stop();

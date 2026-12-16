@@ -101,6 +101,12 @@ before(async () => {
     [outsider, "outside@test.local"],
   ])
     await ok(actor.post("/register", {email, password}));
+  for (const member of [alice, bob, outsider])
+    assert.equal(
+      (await admin.put("/admin/users/" + (await member.get("/me")).data.user.id, {is_ai: true, is_premium: false}))
+        .status,
+      200
+    );
   const scopes = ["coaching:read", "wods:write", "workouts:write", "plans:write"];
   [key, readKey, bobKey, outsiderKey] = await Promise.all([
     createKey(alice, scopes),

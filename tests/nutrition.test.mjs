@@ -75,10 +75,18 @@ before(async () => {
     OPENAI_API_KEY: "cle-de-test",
     OPENAI_API_URL: `http://127.0.0.1:${openai.address().port}/v1/responses`,
   });
+  const admin = client(worker.base);
+  await admin.post("/register", {email: ADMIN_EMAIL, password: PASSWORD});
   alice = client(worker.base);
   bob = client(worker.base);
   await alice.post("/register", {email: "alice@test.local", password: PASSWORD});
   await bob.post("/register", {email: "bob@test.local", password: PASSWORD});
+  for (const member of [alice, bob])
+    assert.equal(
+      (await admin.put("/admin/users/" + (await member.get("/me")).data.user.id, {is_ai: true, is_premium: true}))
+        .status,
+      200
+    );
 });
 after(() => {
   worker?.stop();
@@ -291,8 +299,6 @@ test("Alimentation : dépense du jour selon le profil et les séances réalisée
     assumed_intensity: 0,
     missing_duration: 0,
   });
-
-  await client(worker.base).post("/register", {email: ADMIN_EMAIL, password: PASSWORD});
 
   async function logSession(account, date, intensity) {
     const activity = (await account.get("/activities")).data.activities[0];

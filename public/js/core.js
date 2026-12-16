@@ -211,7 +211,7 @@ function setupWodPhotoImport(form, onImport) {
   });
   return visible => {
     pending = null;
-    section.hidden = !visible;
+    section.hidden = !visible || !user?.is_ai;
     wait.hidden = status.hidden = true;
     error.textContent = "";
     buttons.forEach(button => (button.disabled = false));
@@ -321,6 +321,9 @@ function renderUserbar() {
   };
 }
 function showApp() {
+  document.body.classList.toggle("no-ai", !user?.is_ai);
+  $('[data-view="nutrition"]').hidden = !user?.is_premium;
+
   $("#energy-tab").hidden = !user?.private_energy;
   $("#auth").hidden = true;
   applyTheme(themePreference());
@@ -333,7 +336,7 @@ function showApp() {
     url.searchParams.delete("alimentation");
     history.replaceState(null, "", url);
     nutritionDay = today();
-    switchView("nutrition");
+    switchView(user?.is_premium ? "nutrition" : "sessions");
   } else switchView("sessions");
   renderUserbar();
   load({startup: true});

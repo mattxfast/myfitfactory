@@ -2,6 +2,15 @@
 
 myFitFactory (anciennement FitFactory, et avant CFPlanner) est une application web responsive de planification et de suivi de l'entraînement CrossFit. Elle sépare la programmation prévue, les séances réellement effectuées et les records personnels (PR).
 
+## Accès des membres
+
+La migration automatique `v62-member-access` ajoute deux droits indépendants aux comptes existants et futurs, désactivés par défaut. Seul le compte principal défini par `ADMIN_ACCOUNT_EMAIL` possède toujours les deux et peut les modifier dans **Administration → Utilisateurs**. Nommer un administrateur ne donne aucun de ces droits.
+
+- **IA** permet la génération et la lecture de WOD par photo, les commentaires de bilan et les intégrations de coaching IA. Le WOD commun déjà publié reste accessible à tous.
+- **Premium** donne accès à l’alimentation, aux rappels repas et au volet nutrition des bilans. L’analyse IA des repas demande les deux droits. Santé conserve en plus la restriction personnelle `ENERGY_OWNER_USER_ID` et sa base séparée.
+
+Le serveur vérifie les droits à chaque requête. Recharger l’application après une modification pour actualiser les menus. Le retrait d’un droit conserve les données.
+
 ## Démarrage rapide
 
 Sur l’application, créez un compte, ajoutez un programme et ses WOD, puis enregistrez vos entraînements dans **Séances** et vos records dans **PR**. [Guide d’utilisation](docs/utilisation.md)

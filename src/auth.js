@@ -50,7 +50,7 @@ export async function me(r, e) {
   const t = sessionToken(r);
   if (!t) return null;
   return await e.DB.prepare(
-    "SELECT u.id,u.email,u.first_name,u.last_name,u.is_admin,u.body_weight_kg,u.birth_date,u.sex,u.height_cm,u.coach_status FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.id_hash=? AND s.expires_at>? AND u.is_active=1"
+    "SELECT u.id,u.email,u.first_name,u.last_name,u.is_admin,u.is_ai,u.is_premium,u.body_weight_kg,u.birth_date,u.sex,u.height_cm,u.coach_status FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.id_hash=? AND s.expires_at>? AND u.is_active=1"
   )
     .bind(await sha(t), Math.floor(Date.now() / 1000))
     .first();
@@ -64,14 +64,17 @@ async function session(id, email, e) {
   await e.DB.prepare("INSERT INTO sessions(id_hash,user_id,expires_at) VALUES(?,?,?)")
     .bind(await sha(t), id, exp)
     .run();
-  const profile = await e.DB.prepare("SELECT first_name,last_name,is_admin FROM users WHERE id=?").bind(id).first();
+  const profile = await e.DB.prepare("SELECT first_name,last_name,is_admin,is_ai,is_premium FROM users WHERE id=?")
+    .bind(id)
+    .first();
   return json(
     {
       ok: true,
       user: {
         id,
         email,
-        ...(personalEnergy(e, id) ? {private_energy: true} : {}),
+        ...memberAccess(e, {...profile, email}),
+        ...(memberAccess(e, {...profile, email}).is_premium && personalEnergy(e, id) ? {private_energy: true} : {}),
         first_name: profile?.first_name || "",
         last_name: profile?.last_name || "",
       },
@@ -86,6 +89,10 @@ export const ownerEmail = e =>
   String(e.ADMIN_ACCOUNT_EMAIL || "")
     .trim()
     .toLowerCase();
+export function memberAccess(e, u) {
+  const owner = !!u.email && u.email === ownerEmail(e);
+  return {is_ai: owner || !!u.is_ai, is_premium: owner || !!u.is_premium};
+}
 export const isAdminUser = (e, u) => !!u && (u.email === ownerEmail(e) || !!u.is_admin);
 
 // Mot de passe oublié : lien à usage unique valable 30 minutes (seule l'empreinte du jeton est gardée en base).
@@ -250,7 +257,8 @@ export async function authRoute(r, e, p, ctx) {
       user: u
         ? {
             id: u.id,
-            ...(personalEnergy(e, u.id) ? {private_energy: true} : {}),
+            ...memberAccess(e, u),
+            ...(memberAccess(e, u).is_premium && personalEnergy(e, u.id) ? {private_energy: true} : {}),
             email: u.email,
             first_name: u.first_name,
             last_name: u.last_name,

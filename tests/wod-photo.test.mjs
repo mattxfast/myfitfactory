@@ -40,9 +40,9 @@ before(async () => {
     OPENAI_API_KEY: "cle-de-test",
     OPENAI_API_URL: "http://127.0.0.1:" + openai.address().port,
   });
-  await client(worker.base).post("/register", {email: ADMIN_EMAIL, password: "MotDePasse-Test-123"});
+
   alice = client(worker.base);
-  await alice.post("/register", {email: "alice-photo@test.local", password: "MotDePasse-Test-123"});
+  await alice.post("/register", {email: ADMIN_EMAIL, password: "MotDePasse-Test-123"});
 });
 
 after(() => {

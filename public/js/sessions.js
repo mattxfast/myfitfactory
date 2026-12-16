@@ -143,6 +143,7 @@ async function loadPrs() {
 const inManagerSpace = () => !$("#view-box").hidden,
   inAdminSpace = () => !$("#view-admin").hidden;
 function switchView(v) {
+  if ((v === "nutrition" || v === "health") && !user?.is_premium) return;
   if (v === "health" && !user?.private_energy) return;
   clearEnergy();
   const wasInAccount = !$("#view-account").hidden;

@@ -15,6 +15,12 @@ before(async () => {
   assert.equal((await admin.post("/register", {email: ADMIN_EMAIL, password: PASSWORD})).status, 200);
   assert.equal((await alice.post("/register", {email: "alice@test.local", password: PASSWORD})).status, 200);
   assert.equal((await bob.post("/register", {email: "bob@test.local", password: PASSWORD})).status, 200);
+  for (const member of [alice, bob])
+    assert.equal(
+      (await admin.put("/admin/users/" + (await member.get("/me")).data.user.id, {is_ai: false, is_premium: true}))
+        .status,
+      200
+    );
   activityId = (await alice.get("/activities")).data.activities[0].id;
   const start = mondayOf(addDays(today(), -14)),
     end = addDays(mondayOf(today()), 7);
@@ -388,4 +394,29 @@ test("scores des WOD de programmation : saisie facultative et historique personn
   assert.equal((await alice.del(`/sessions/${third.data.id}`)).status, 200);
   assert.deepEqual((await alice.get(timePath)).data.scores, []);
   assert.deepEqual((await alice.get(`/wods/${wodId}/scores`)).data.scores, []);
+});
+
+test("Droits indépendants réservés par défaut au propriétaire", async () => {
+  const member = client(worker.base, "203.0.113.72");
+  const {
+    data: {user},
+  } = await member.post("/register", {email: "access@test.local", password: PASSWORD});
+  assert.equal(user.is_ai, false);
+  assert.equal(user.is_premium, false);
+  const owner = (await admin.get("/me")).data.user;
+  assert.ok(owner.is_ai && owner.is_premium);
+  const path = "/admin/users/" + user.id;
+  assert.equal((await member.get("/ai-profile")).status, 403);
+  assert.equal((await member.get("/meals")).status, 403);
+  assert.equal((await member.post("/daily-wods", {})).status, 403);
+  assert.equal((await member.post("/wod-photo-analysis", {})).status, 403);
+  assert.equal((await admin.put(path, {is_admin: true})).status, 200);
+  assert.equal((await member.put(path, {is_ai: true, is_premium: true})).status, 403);
+  assert.equal((await admin.put(path, {is_ai: true, is_premium: false})).status, 200);
+  assert.equal((await member.get("/ai-profile")).status, 200);
+  assert.equal((await member.get("/meal-analysis")).status, 403);
+  assert.equal((await admin.put(path, {is_ai: false, is_premium: true})).status, 200);
+  assert.equal((await member.get("/meal-analysis")).status, 200);
+  assert.equal((await member.post("/meal-analysis", {})).status, 403);
+  assert.equal((await member.get("/ai-profile")).status, 403);
 });

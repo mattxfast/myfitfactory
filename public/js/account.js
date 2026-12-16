@@ -349,7 +349,7 @@ function clearGoogleHealth() {
 }
 async function loadGoogleHealth() {
   clearGoogleHealth();
-  if (!user?.id) return;
+  if (!user?.id || !user.is_premium) return;
   const outcome = location.hash;
   const owner = user.id,
     version = healthVersion,

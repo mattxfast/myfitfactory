@@ -1,3 +1,4 @@
+import {memberAccess} from "./auth.js";
 import {healthAccess, points} from "./google-health.js";
 import {midnight, shift, localDay} from "../public/js/energy-model.js";
 export {midnight, shift, localDay};
@@ -111,6 +112,8 @@ export async function importHealth(e) {
     }
     return;
   }
+  const member = await e.DB.prepare("SELECT email,is_premium FROM users WHERE id=? AND is_active=1").bind(id).first();
+  if (!member || !memberAccess(e, member).is_premium) return;
   const lock = Date.now() + 180000;
   const claimed = await db
     .prepare("UPDATE energy_import SET locked=? WHERE user_id=? AND cursor=? AND locked=?")

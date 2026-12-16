@@ -107,6 +107,12 @@ before(async () => {
     [other, "autre@test.local"],
   ])
     await ok(actor.post("/register", {email, password: "MotDePasse-Test-123"}));
+  for (const member of [athlete])
+    assert.equal(
+      (await admin.put("/admin/users/" + (await member.get("/me")).data.user.id, {is_ai: true, is_premium: false}))
+        .status,
+      200
+    );
   activity = (await ok(athlete.get("/activities"))).activities[0].id;
   ({id: program} = await ok(athlete.post("/programs", programFields)));
   for (const [key, name] of Object.entries(names)) {

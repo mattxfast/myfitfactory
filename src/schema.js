@@ -781,6 +781,13 @@ export async function ensureV2Schema(env) {
       if (!columns.results.some(c => c.name === "height_cm"))
         await env.DB.prepare("ALTER TABLE users ADD COLUMN height_cm INTEGER").run();
     });
+    await runMigration("v62-member-access", async () => {
+      const columns = await env.DB.prepare("PRAGMA table_info(users)").all();
+      if (!columns.results.some(c => c.name === "is_ai"))
+        await env.DB.prepare("ALTER TABLE users ADD COLUMN is_ai INTEGER NOT NULL DEFAULT 0").run();
+      if (!columns.results.some(c => c.name === "is_premium"))
+        await env.DB.prepare("ALTER TABLE users ADD COLUMN is_premium INTEGER NOT NULL DEFAULT 0").run();
+    });
   })().catch(err => {
     schemaReady = null;
     throw err;

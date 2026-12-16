@@ -23,6 +23,7 @@ import {
   setCookie,
   me,
   ownerEmail,
+  memberAccess,
   isAdminUser,
   RESET_MINUTES,
   createResetLink,
@@ -318,13 +319,13 @@ const REMINDER_BATCH = 10;
 const trainingStillDue = `NOT EXISTS (
   SELECT 1 FROM training_sessions s WHERE s.user_id=rs.user_id AND s.session_date>date(?2,'-'||rs.days||' days')
 )`;
-const nutritionStillDue = `NOT EXISTS (
+const nutritionStillDue = ownerParam => `NOT EXISTS (
   SELECT 1 FROM meals m WHERE m.user_id=rs.user_id AND m.meal_date BETWEEN date(?2,'-'||rs.days||' days') AND ?2
-) AND EXISTS (SELECT 1 FROM users u WHERE u.id=rs.user_id AND u.is_active=1)`;
+) AND EXISTS (SELECT 1 FROM users u WHERE u.id=rs.user_id AND u.is_active=1 AND (u.is_premium=1 OR u.email=${ownerParam}))`;
 const REMINDERS = {
   training: {
     table: "reminder_settings",
-    stillDue: trainingStillDue,
+    stillDue: () => trainingStillDue,
     lastDate: "(SELECT MAX(session_date) FROM training_sessions s WHERE s.user_id=rs.user_id)",
     hours: REMINDER_HOURS,
   },
@@ -359,11 +360,11 @@ async function sendReminders(e) {
       FROM ${config.table} rs
       WHERE rs.hour=?1 AND rs.enabled=1 AND rs.last_sent_on IS NOT ?2
         AND EXISTS(SELECT 1 FROM push_subscriptions p WHERE p.user_id=rs.user_id)
-        AND ${config.stillDue}`
+        AND ${config.stillDue("?4")}`
     );
   if (!dueQueries.length) return {sent: 0};
   const {results: due} = await e.DB.prepare(dueQueries.join(" UNION ALL ") + " ORDER BY user_id,kind LIMIT ?3")
-    .bind(hour, today, REMINDER_BATCH)
+    .bind(hour, today, REMINDER_BATCH, ...(NUTRITION_REMINDER_HOURS.includes(hour) ? [ownerEmail(e)] : []))
     .all();
   if (!due.length) return {sent: 0};
 
@@ -394,8 +395,8 @@ async function sendReminders(e) {
       const {table, stillDue} = REMINDERS[row.kind];
       return e.DB.prepare(
         `UPDATE ${table} AS rs SET last_sent_on=?2
-         WHERE user_id=?3 AND hour=?1 AND days=?4 AND enabled=1 AND last_sent_on IS NOT ?2 AND ${stillDue}`
-      ).bind(hour, today, row.user_id, row.days);
+         WHERE user_id=?3 AND hour=?1 AND days=?4 AND enabled=1 AND last_sent_on IS NOT ?2 AND ${stillDue("?5")}`
+      ).bind(hour, today, row.user_id, row.days, ...(row.kind === "nutrition" ? [ownerEmail(e)] : []));
     })
   );
   const gone = new Set();
@@ -555,7 +556,7 @@ async function monthlyNutrition(e, userId, from, to) {
 }
 // Bilan d'un mois : séances (comparées au mois précédent), régularité, répartition, mouvements travaillés et à
 // reprendre (travaillés les deux mois précédents mais pas celui-ci), PR, benchmarks, scores de box, commentaire.
-async function monthlyReport(e, userId, month) {
+async function monthlyReport(e, userId, month, premium) {
   const now = localToday(),
     from = monthStart(month),
     to = month === now.slice(0, 7) ? now : monthEnd(month),
@@ -585,7 +586,7 @@ async function monthlyReport(e, userId, month) {
       .bind(userId, from, to)
       .first(),
     e.DB.prepare("SELECT comment FROM monthly_reports WHERE user_id=? AND month=?").bind(userId, month).first(),
-    monthlyNutrition(e, userId, from, to),
+    premium ? monthlyNutrition(e, userId, from, to) : null,
   ]);
   const worked = new Set(stats.movements.map(x => x.name.toLowerCase()));
   return {
@@ -1958,7 +1959,7 @@ async function authenticateApiKey(r, e, p, authorization) {
   if (!match) return apiKeyUnauthorized();
   const now = Math.floor(Date.now() / 1000),
     key = await e.DB.prepare(
-      "SELECT k.id,k.user_id,k.key_hash,k.permissions,u.first_name,u.last_name FROM api_keys k JOIN users u ON u.id=k.user_id WHERE k.prefix=? AND k.revoked_at IS NULL AND k.expires_at>? AND u.is_active=1"
+      "SELECT k.id,k.user_id,k.key_hash,k.permissions,u.is_ai,u.is_premium,u.email,u.first_name,u.last_name FROM api_keys k JOIN users u ON u.id=k.user_id WHERE k.prefix=? AND k.revoked_at IS NULL AND k.expires_at>? AND u.is_active=1"
     )
       .bind("mff_" + match[2], now)
       .first();
@@ -1997,7 +1998,7 @@ async function authenticateApiKey(r, e, p, authorization) {
       "Retry-After": String(60 - (Math.floor(Date.now() / 1000) % 60)),
     });
   }
-  return {id: key.user_id, first_name: key.first_name, last_name: key.last_name};
+  return {...memberAccess(e, key), id: key.user_id, first_name: key.first_name, last_name: key.last_name};
 }
 
 async function manageApiKeys(r, e, p, userId) {
@@ -2206,7 +2207,7 @@ const MOVEMENT_KEY = m => m.name.trim().toLowerCase();
 const intensityCount = sessions => sessions.filter(s => s.cardio_intensity >= 3).length;
 const WOD_CONFLICT = "Le WOD a changé. Relis son contenu et confirme de nouveau.";
 
-async function coachingContext(r, e, userId) {
+async function coachingContext(r, e, userId, premium) {
   const q = new URL(r.url).searchParams,
     timeZone = q.get("time_zone") ?? "Europe/Paris",
     date = q.get("date") ?? dateInTimeZone(timeZone),
@@ -2411,7 +2412,7 @@ async function coachingContext(r, e, userId) {
     };
   });
   return json({
-    ...(await health(r, e, userId, PR_SELECT, true).catch(() => ({}))),
+    ...(premium ? await health(r, e, userId, PR_SELECT, true).catch(() => ({})) : {}),
     reference_date: date,
     time_zone: timeZone,
     active_program_ids: active.map(p => p.id),
@@ -3017,6 +3018,30 @@ async function api(r, e, p, ctx = null, apiUser = null) {
   const adminEmail = ownerEmail(e);
   const u = apiUser || (await me(r, e));
   if (!u) return json({error: "Connexion requise."}, 401);
+  const {is_ai: ai, is_premium: premium} = memberAccess(e, u);
+  if (!premium && (p === "/api/health" || p.startsWith("/api/google-health/")))
+    return json({error: "Introuvable."}, 404);
+  if (!premium && /^\/api\/(meals|meal-analysis|food-products)(\/|$)/.test(p))
+    return json({error: "Accès Premium requis."}, 403);
+  if (
+    !ai &&
+    ([
+      "/api/ai-profile",
+      "/api/wod-photo-analysis",
+      "/api/monthly-report/comment",
+      "/api/admin/common-wod",
+      COACHING_CONTEXT_PATH,
+      WOD_PREVIEW_PATH,
+      EXTERNAL_WOD_PATH,
+      EXTERNAL_PROGRAM_PATH,
+      EXTERNAL_PROGRAM_PATH + "/preview",
+      PROGRAM_EDIT_PATH,
+      PROGRAM_EDIT_PATH + "/preview",
+    ].includes(p) ||
+      /^\/api\/wods\/[\w-]+\/generate$/.test(p) ||
+      (r.method === "POST" && ["/api/daily-wods", "/api/meal-analysis"].includes(p)))
+  )
+    return json({error: "Accès IA requis."}, 403);
   if (p === "/api/health") return apiUser ? json({error: "Introuvable."}, 404) : health(r, e, u.id, PR_SELECT);
   if (p.startsWith("/api/google-health/")) {
     if (apiUser) return json({error: "Introuvable."}, 404);
@@ -3026,7 +3051,7 @@ async function api(r, e, p, ctx = null, apiUser = null) {
     if (apiUser) return json({error: "Connexion par session requise."}, 403);
     return manageApiKeys(r, e, p, u.id);
   }
-  if (r.method === "GET" && p === COACHING_CONTEXT_PATH) return coachingContext(r, e, u.id);
+  if (r.method === "GET" && p === COACHING_CONTEXT_PATH) return coachingContext(r, e, u.id, premium);
   if ((r.method === "POST" && p === WOD_PREVIEW_PATH) || (r.method === "PUT" && p === EXTERNAL_WOD_PATH)) {
     if (!apiUser) return json({error: "Une clé API est requise."}, 403);
     return externalGeneratedWods(r, e, u.id, p === WOD_PREVIEW_PATH);
@@ -3243,11 +3268,11 @@ async function api(r, e, p, ctx = null, apiUser = null) {
     }
     if (r.method === "GET" && p === "/api/admin/users") {
       const x = await e.DB.prepare(
-        "SELECT id,email,first_name,last_name,is_active,is_admin,coach_status,email=? AS is_owner FROM users ORDER BY email"
+        "SELECT id,email,first_name,last_name,is_active,is_admin,is_ai,is_premium,coach_status,email=? AS is_owner FROM users ORDER BY email"
       )
         .bind(adminEmail)
         .all();
-      return json({users: x.results});
+      return json({users: x.results.map(row => ({...row, ...memberAccess(e, row)}))});
     }
     if (r.method === "POST" && (m = p.match(/^\/api\/admin\/users\/([\w-]+)\/reset-link$/))) {
       const target = await e.DB.prepare("SELECT id FROM users WHERE id=? AND is_active=1").bind(m[1]).first();
@@ -3259,6 +3284,16 @@ async function api(r, e, p, ctx = null, apiUser = null) {
       const b = await r.json(),
         target = await e.DB.prepare("SELECT id,email FROM users WHERE id=?").bind(m[1]).first();
       if (!target) return json({error: "Utilisateur introuvable."}, 404);
+      if (b.is_ai !== undefined || b.is_premium !== undefined) {
+        if (u.email !== adminEmail || target.email === adminEmail)
+          return json({error: "Modification des droits interdite."}, 403);
+        if (typeof b.is_ai !== "boolean" || typeof b.is_premium !== "boolean")
+          return json({error: "Droits invalides."}, 400);
+        await e.DB.prepare("UPDATE users SET is_ai=?,is_premium=? WHERE id=?")
+          .bind(+b.is_ai, +b.is_premium, target.id)
+          .run();
+        return json({ok: true});
+      }
       if (b.is_active !== undefined) {
         if (target.id === u.id || target.email === adminEmail)
           return json({error: "Impossible de désactiver ce compte administrateur."}, 400);
@@ -3616,11 +3651,13 @@ async function api(r, e, p, ctx = null, apiUser = null) {
       coach: u.coach_status === "approved" || u.coach_status === "pending" ? u.coach_status : null,
       default_theme: st.defaults.theme,
       reminders: {enabled: st.enabled, days: st.days, hour: st.hour},
-      nutrition_reminders: {
-        enabled: row?.nutrition_enabled ?? 0,
-        days: row?.nutrition_days ?? 0,
-        hour: row?.nutrition_hour ?? 21,
-      },
+      nutrition_reminders: !premium
+        ? null
+        : {
+            enabled: row?.nutrition_enabled ?? 0,
+            days: row?.nutrition_days ?? 0,
+            hour: row?.nutrition_hour ?? 21,
+          },
       choices: {
         themes: THEMES,
         days: REMINDER_DAYS,
@@ -3632,6 +3669,7 @@ async function api(r, e, p, ctx = null, apiUser = null) {
   }
   if (r.method === "PUT" && p === "/api/preferences") {
     const b = await r.json();
+    if (!premium && b.nutrition_reminders !== undefined) return json({error: "Accès Premium requis."}, 403);
     if (b.nutrition_reminders !== undefined && !validNutritionReminders(b.nutrition_reminders))
       return json({error: "Réglage du rappel repas invalide."}, 400);
     if (b.interface !== undefined && !INTERFACES.includes(b.interface))
@@ -3951,7 +3989,7 @@ async function api(r, e, p, ctx = null, apiUser = null) {
     )
       .bind(u.id)
       .first();
-    return json({enabled: !!e.OPENAI_API_KEY, remaining: Math.max(0, MEAL_DAILY_LIMIT - (used?.n || 0))});
+    return json({enabled: ai && !!e.OPENAI_API_KEY, remaining: Math.max(0, MEAL_DAILY_LIMIT - (used?.n || 0))});
   }
   if (r.method === "POST" && p === "/api/meal-analysis") {
     if (!e.OPENAI_API_KEY)
@@ -4187,14 +4225,14 @@ async function api(r, e, p, ctx = null, apiUser = null) {
     const x = await e.DB.prepare(
       "SELECT month,SUM(sessions) AS sessions,SUM(meals) AS meals FROM (SELECT substr(session_date,1,7) AS month,COUNT(*) AS sessions,0 AS meals FROM training_sessions WHERE user_id=? GROUP BY month UNION ALL SELECT substr(meal_date,1,7) AS month,0 AS sessions,COUNT(*) AS meals FROM meals WHERE user_id=? AND meal_date<=? GROUP BY month) GROUP BY month ORDER BY month DESC LIMIT 12"
     )
-      .bind(u.id, u.id, localToday())
+      .bind(u.id, premium ? u.id : null, localToday())
       .all();
-    return json({months: x.results, current: localToday().slice(0, 7), ai: !!e.OPENAI_API_KEY});
+    return json({months: x.results, current: localToday().slice(0, 7), ai: ai && !!e.OPENAI_API_KEY});
   }
   if (r.method === "GET" && p === "/api/monthly-report") {
     const month = new URL(r.url).searchParams.get("month") || "";
     if (!validMonth(month, localToday())) return json({error: "Mois invalide."}, 400);
-    return json(await monthlyReport(e, u.id, month));
+    return json(await monthlyReport(e, u.id, month, premium));
   }
   if (r.method === "POST" && p === "/api/monthly-report/comment") {
     if (!e.OPENAI_API_KEY)
@@ -4208,7 +4246,7 @@ async function api(r, e, p, ctx = null, apiUser = null) {
       .first();
     if ((used?.n || 0) >= AI_DAILY_LIMIT)
       return json({error: "Limite de " + AI_DAILY_LIMIT + " générations par 24 h atteinte. Réessaie demain."}, 429);
-    const report = await monthlyReport(e, u.id, month);
+    const report = await monthlyReport(e, u.id, month, premium);
     if (!report.total) return json({error: "Aucune séance ce mois-ci : rien à commenter."}, 400);
     const profile = await e.DB.prepare("SELECT level,goals FROM ai_profiles WHERE user_id=?").bind(u.id).first(),
       out = await reportCoachComment(e, report, profile, u.id);
@@ -4917,7 +4955,7 @@ async function api(r, e, p, ctx = null, apiUser = null) {
         .first(),
     ]);
     return json({
-      enabled: !!e.OPENAI_API_KEY,
+      enabled: ai && !!e.OPENAI_API_KEY,
       profile: profile || {level: "", goals: "", equipment: "", constraints: ""},
       remaining: Math.max(0, AI_DAILY_LIMIT - (used?.n || 0)),
     });
