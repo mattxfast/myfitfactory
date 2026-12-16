@@ -222,6 +222,14 @@ document.querySelectorAll("#view-admin .admin-group-title, #view-account .admin-
     }
   });
 });
+document.querySelectorAll("[data-sort-list]").forEach(button => {
+  button.onclick = () => {
+    const enabled = document.getElementById(button.dataset.sortList).classList.toggle("sorting");
+    button.classList.toggle("active", enabled);
+    button.setAttribute("aria-pressed", String(enabled));
+  };
+});
+const defaultBadge = '<span class="tracked-tag">Par défaut</span>';
 function renderAdmin(users, movements = []) {
   renderAdmin.last = [users, movements];
   const reorderCatalog = !!window.cfCatalogReorder,
@@ -236,6 +244,13 @@ function renderAdmin(users, movements = []) {
           `<div class="admin-row"><span>${esc(m.name)} <small class="muted">· ${esc(movementCategoryLabels[movementCategory(m)])}</small></span><span class="admin-row-actions">${reorderCatalog ? `<button class="smallbtn admin-reorder" data-move-admin="movement" data-id="${m.id}" data-direction="-1" aria-label="Monter" title="Monter" ${i === 0 ? "disabled" : ""}><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5"/><path d="m6 11 6-6 6 6"/></svg></button><button class="smallbtn admin-reorder" data-move-admin="movement" data-id="${m.id}" data-direction="1" aria-label="Descendre" title="Descendre" ${i === movements.length - 1 ? "disabled" : ""}><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14"/><path d="m6 13 6 6 6-6"/></svg></button>` : ""}<button class="smallbtn" data-edit-catalog-movement="${m.id}" aria-label="Modifier" title="Modifier"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9a2.83 2.83 0 0 0-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg></button><button class="smallbtn delete" data-del-catalog-movement="${m.id}" aria-label="Supprimer" title="Supprimer"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12"/><path d="M18 6 6 18"/></svg></button></span></div>`
       )
       .join("") || `<p class="muted">Aucun mouvement dans le catalogue.</p>`;
+  $("#activitylist").innerHTML =
+    activities
+      .map(
+        (a, i) =>
+          `<div class="admin-row"><span>${esc(a.name)} ${a.is_default ? defaultBadge : ""} <small class="muted">· ${a.duration_minutes} min</small> ${a.is_active ? "" : "· inactive"}</span><span class="admin-row-actions"><button class="smallbtn admin-reorder" data-move-admin="activity" data-id="${a.id}" data-direction="-1" aria-label="Monter" title="Monter" ${i === 0 ? "disabled" : ""}><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5"/><path d="m6 11 6-6 6 6"/></svg></button><button class="smallbtn admin-reorder" data-move-admin="activity" data-id="${a.id}" data-direction="1" aria-label="Descendre" title="Descendre" ${i === activities.length - 1 ? "disabled" : ""}><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14"/><path d="m6 13 6 6 6-6"/></svg></button><button class="smallbtn" data-edit-activity="${a.id}" aria-label="Modifier" title="Modifier"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9a2.83 2.83 0 0 0-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg></button><button class="smallbtn delete" data-del-activity="${a.id}" aria-label="Désactiver ou supprimer" title="Désactiver si utilisée, supprimer sinon"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12"/><path d="M18 6 6 18"/></svg></button><button class="smallbtn" data-default-activity="${a.id}" aria-label="Définir par défaut" title="Définir par défaut" ${a.is_default ? "disabled" : ""}>★</button></span></div>`
+      )
+      .join("") || `<p class="muted">Aucun sport.</p>`;
   $("#view-admin")
     .querySelectorAll("[data-move-admin]")
     .forEach(
@@ -283,13 +298,6 @@ function renderAdmin(users, movements = []) {
           }
         })
     );
-  $("#activitylist").innerHTML =
-    activities
-      .map(
-        (a, i) =>
-          `<div class="admin-row"><span>${esc(a.name)} · ${a.duration_minutes} min ${a.is_default ? "(par défaut)" : ""} ${a.is_active ? "" : "· inactive"}</span><span class="admin-row-actions"><button class="smallbtn admin-reorder" data-move-admin="activity" data-id="${a.id}" data-direction="-1" aria-label="Monter" title="Monter" ${i === 0 ? "disabled" : ""}><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5"/><path d="m6 11 6-6 6 6"/></svg></button><button class="smallbtn admin-reorder" data-move-admin="activity" data-id="${a.id}" data-direction="1" aria-label="Descendre" title="Descendre" ${i === activities.length - 1 ? "disabled" : ""}><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14"/><path d="m6 13 6 6 6-6"/></svg></button><button class="smallbtn" data-edit-activity="${a.id}" aria-label="Modifier" title="Modifier"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9a2.83 2.83 0 0 0-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg></button><button class="smallbtn delete" data-del-activity="${a.id}" aria-label="Désactiver ou supprimer" title="Désactiver si utilisée, supprimer sinon"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12"/><path d="M18 6 6 18"/></svg></button><button class="smallbtn" data-default-activity="${a.id}" aria-label="Définir par défaut" title="Définir par défaut" ${a.is_default ? "disabled" : ""}>★</button></span></div>`
-      )
-      .join("") || `<p class="muted">Aucun sport.</p>`;
   // Demandes de rôle coach à valider en tête de liste.
   const owner = users.some(u => u.is_owner && u.id === user.id);
   const crown =
@@ -524,7 +532,7 @@ function renderWodTypes(types) {
     types
       .map(
         (t, i) =>
-          `<div class="admin-row"><span>${esc(t.name)}${i === 0 ? ` <span class="tracked-tag">Par défaut</span>` : ""}${t.uses ? ` <small class="muted">· ${t.uses} utilisation${t.uses > 1 ? "s" : ""}</small>` : ""}</span><span class="admin-row-actions"><button class="smallbtn admin-reorder" data-wod-type-move="${esc(t.id)}" data-direction="-1" aria-label="Monter" title="Monter" ${i === 0 ? "disabled" : ""}><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5"/><path d="m6 11 6-6 6 6"/></svg></button><button class="smallbtn admin-reorder" data-wod-type-move="${esc(t.id)}" data-direction="1" aria-label="Descendre" title="Descendre" ${i === types.length - 1 ? "disabled" : ""}><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14"/><path d="m6 13 6 6 6-6"/></svg></button><button class="smallbtn" data-wod-type-edit="${esc(t.id)}" aria-label="Renommer" title="Renommer"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9a2.83 2.83 0 0 0-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg></button><button class="smallbtn delete" data-wod-type-del="${esc(t.id)}" aria-label="Supprimer" title="Supprimer" ${t.uses ? "disabled" : ""}><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12"/><path d="M18 6 6 18"/></svg></button></span></div>`
+          `<div class="admin-row"><span>${esc(t.name)} ${t.is_default ? defaultBadge : ""}${t.uses ? ` <small class="muted">· ${t.uses} utilisation${t.uses > 1 ? "s" : ""}</small>` : ""}</span><span class="admin-row-actions"><button class="smallbtn admin-reorder" data-wod-type-move="${esc(t.id)}" data-direction="-1" aria-label="Monter" title="Monter" ${i === 0 ? "disabled" : ""}><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5"/><path d="m6 11 6-6 6 6"/></svg></button><button class="smallbtn admin-reorder" data-wod-type-move="${esc(t.id)}" data-direction="1" aria-label="Descendre" title="Descendre" ${i === types.length - 1 ? "disabled" : ""}><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14"/><path d="m6 13 6 6 6-6"/></svg></button><button class="smallbtn" data-wod-type-edit="${esc(t.id)}" aria-label="Renommer" title="Renommer"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9a2.83 2.83 0 0 0-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg></button><button class="smallbtn delete" data-wod-type-del="${esc(t.id)}" aria-label="Supprimer" title="Supprimer" ${t.uses || t.is_default ? "disabled" : ""}><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12"/><path d="M18 6 6 18"/></svg></button><button class="smallbtn" data-default-type="${esc(t.id)}" aria-label="Définir par défaut" title="Définir par défaut" ${t.is_default ? "disabled" : ""}>★</button></span></div>`
       )
       .join("") || `<p class="muted">Aucun type de WOD.</p>`;
   const act = async (path, method, body, message) => {
@@ -537,6 +545,13 @@ function renderWodTypes(types) {
       toast(e.message);
     }
   };
+  $("#wodtypelist")
+    .querySelectorAll("[data-default-type]")
+    .forEach(
+      b =>
+        (b.onclick = () =>
+          act("/admin/wod-types/default", "PUT", {id: b.dataset.defaultType}, "Type de WOD par défaut modifié."))
+    );
   $("#wodtypelist")
     .querySelectorAll("[data-wod-type-move]")
     .forEach(

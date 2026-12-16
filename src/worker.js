@@ -978,11 +978,13 @@ async function sessionTypeId(e, b, boxWod, programWod) {
   return await wodTypeOf(e, b.type_id);
 }
 // Type de WOD (liste commune gérée par l'administrateur) : celui envoyé s'il existe ; non précisé, celui par défaut
-// (le premier de la liste).
+// choisi indépendamment du classement.
 async function wodTypeOf(e, raw) {
   if (raw === undefined || raw === null || raw === "")
     return (
-      (await e.DB.prepare("SELECT id,name FROM wod_types ORDER BY sort_order,name LIMIT 1").first()) || {
+      (await e.DB.prepare(
+        "SELECT id,name FROM wod_types ORDER BY is_default DESC,sort_order,name LIMIT 1"
+      ).first()) || {
         id: null,
         name: null,
       }
@@ -1203,14 +1205,14 @@ function boxWodBlocks(input) {
       .slice(0, 8000),
   };
 }
-// Type de WOD : celui choisi (s'il appartient à la box), sinon le premier de la liste (« WOD » par défaut).
+// Type de WOD : celui choisi (s'il appartient à la box), sinon le type par défaut.
 // Nom par défaut : « <type> du JJ/MM/AAAA ».
 async function boxWodInput(e, boxId, b) {
   const date = String(b.wod_date || ""),
     type = String(b.score_type || "");
   if (!validDate(date)) return {error: "Date du WOD invalide."};
   if (!SCORE_TYPES.includes(type)) return {error: "Type de score invalide."};
-  // Type choisi dans la liste commune (administrateur), sinon celui par défaut (le premier de la liste).
+  // Type choisi dans la liste commune (administrateur), sinon celui par défaut.
   const wodType = await wodTypeOf(e, b.type_id);
   if (wodType.error) return {error: wodType.error};
   return {
@@ -2278,7 +2280,7 @@ async function coachingContext(r, e, userId, premium) {
     )
       .bind(ownerEmail(e))
       .all(),
-    e.DB.prepare("SELECT id,name FROM wod_types ORDER BY sort_order,name").all(),
+    e.DB.prepare("SELECT id,name,is_default FROM wod_types ORDER BY sort_order,name").all(),
     e.DB.prepare("SELECT level,goals,equipment,constraints FROM ai_profiles WHERE user_id=?").bind(userId).first(),
   ]);
   const checked = new Map();
@@ -3156,7 +3158,9 @@ async function api(r, e, p, ctx = null, apiUser = null) {
   }
   // Liste commune des types de WOD (choix dans les formulaires de WOD et de séance).
   if (r.method === "GET" && p === "/api/wod-types")
-    return json({types: (await e.DB.prepare("SELECT id,name FROM wod_types ORDER BY sort_order,name").all()).results});
+    return json({
+      types: (await e.DB.prepare("SELECT id,name,is_default FROM wod_types ORDER BY sort_order,name").all()).results,
+    });
   if (p.startsWith("/api/admin/")) {
     if (!admin) return json({error: "Accès administrateur requis."}, 403);
     // Les activités appartiennent au compte administrateur principal (ADMIN_ACCOUNT_EMAIL), quel que soit l'admin connecté.
@@ -3323,7 +3327,7 @@ async function api(r, e, p, ctx = null, apiUser = null) {
       return json({
         types: (
           await e.DB.prepare(
-            "SELECT t.id,t.name,t.sort_order,(SELECT COUNT(*) FROM box_wods w WHERE w.wod_type_id=t.id)+(SELECT COUNT(*) FROM program_wods w WHERE w.type_id=t.id)+(SELECT COUNT(*) FROM training_sessions s WHERE s.type_id=t.id) AS uses FROM wod_types t ORDER BY t.sort_order,t.name"
+            "SELECT t.id,t.name,t.sort_order,t.is_default,(SELECT COUNT(*) FROM box_wods w WHERE w.wod_type_id=t.id)+(SELECT COUNT(*) FROM program_wods w WHERE w.type_id=t.id)+(SELECT COUNT(*) FROM training_sessions s WHERE s.type_id=t.id) AS uses FROM wod_types t ORDER BY t.sort_order,t.name"
           ).all()
         ).results,
       });
@@ -3342,6 +3346,17 @@ async function api(r, e, p, ctx = null, apiUser = null) {
       } catch {
         return json({error: "Ce type de WOD existe déjà."}, 409);
       }
+      return json({ok: true});
+    }
+    if (r.method === "PUT" && p === "/api/admin/wod-types/default") {
+      const {id} = await r.json();
+      if (typeof id !== "string" || !id) return json({error: "Type de WOD invalide."}, 400);
+      const result = await e.DB.prepare(
+        "UPDATE wod_types SET is_default=(id=?1) WHERE EXISTS(SELECT 1 FROM wod_types WHERE id=?1)"
+      )
+        .bind(id)
+        .run();
+      if (!result.meta.changes) return json({error: "Type de WOD introuvable."}, 404);
       return json({ok: true});
     }
     if (r.method === "PUT" && p === "/api/admin/wod-types/order") {
@@ -3382,7 +3397,8 @@ async function api(r, e, p, ctx = null, apiUser = null) {
         return json({error: "Des WOD ou des séances utilisent ce type : il ne peut plus être supprimé."}, 409);
       if ((await e.DB.prepare("SELECT COUNT(*) AS n FROM wod_types").first()).n <= 1)
         return json({error: "Il faut garder au moins un type de WOD."}, 400);
-      await e.DB.prepare("DELETE FROM wod_types WHERE id=?").bind(m[1]).run();
+      const deleted = await e.DB.prepare("DELETE FROM wod_types WHERE id=? AND is_default=0").bind(m[1]).run();
+      if (!deleted.meta.changes) return json({error: "Choisissez d’abord un autre type par défaut."}, 409);
       return json({ok: true});
     }
     if (r.method === "PUT" && p === "/api/admin/activities/order") {
@@ -3797,7 +3813,7 @@ async function api(r, e, p, ctx = null, apiUser = null) {
         e.DB.prepare("SELECT id,name,sort_order FROM box_categories WHERE box_id=? ORDER BY sort_order,name")
           .bind(m[1])
           .all(),
-        e.DB.prepare("SELECT id,name,sort_order FROM wod_types ORDER BY sort_order,name").all(),
+        e.DB.prepare("SELECT id,name,sort_order,is_default FROM wod_types ORDER BY sort_order,name").all(),
       ]);
       return json({box, members: members.results, categories: categories.results, types: types.results});
     }

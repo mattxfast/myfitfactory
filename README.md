@@ -11,6 +11,8 @@ La migration automatique `v62-member-access` ajoute deux droits indépendants au
 
 Le serveur vérifie les droits à chaque requête. Recharger l’application après une modification pour actualiser les menus. Le retrait d’un droit conserve les données.
 
+Dans **Administration → Autres paramétrages**, l’étoile désigne le sport ou le type de WOD par défaut. Utilisez ⇅ pour afficher les flèches de tri. La migration `v63-default-wod-type` conserve le premier type actuel comme défaut. Le tri ultérieur ne change plus cette sélection. La route administrateur `PUT /api/admin/wod-types/default` reçoit l’identifiant `id`.
+
 ## Démarrage rapide
 
 Sur l’application, créez un compte, ajoutez un programme et ses WOD, puis enregistrez vos entraînements dans **Séances** et vos records dans **PR**. [Guide d’utilisation](docs/utilisation.md)

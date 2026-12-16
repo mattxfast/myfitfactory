@@ -788,6 +788,14 @@ export async function ensureV2Schema(env) {
       if (!columns.results.some(c => c.name === "is_premium"))
         await env.DB.prepare("ALTER TABLE users ADD COLUMN is_premium INTEGER NOT NULL DEFAULT 0").run();
     });
+    await runMigration("v63-default-wod-type", async () => {
+      const columns = await env.DB.prepare("PRAGMA table_info(wod_types)").all();
+      if (!columns.results.some(c => c.name === "is_default"))
+        await env.DB.prepare("ALTER TABLE wod_types ADD COLUMN is_default INTEGER NOT NULL DEFAULT 0").run();
+      await env.DB.prepare(
+        "UPDATE wod_types SET is_default=1 WHERE id=(SELECT id FROM wod_types ORDER BY sort_order,name LIMIT 1) AND NOT EXISTS(SELECT 1 FROM wod_types WHERE is_default=1)"
+      ).run();
+    });
   })().catch(err => {
     schemaReady = null;
     throw err;

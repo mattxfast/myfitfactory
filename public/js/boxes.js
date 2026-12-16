@@ -411,7 +411,10 @@ function openBoxWod(w = null, presetDate = "") {
     w?.wod_date || presetDate || (now >= managedWodWeek && now <= weekEnd ? now : managedWodWeek);
   const types = managedBox?.types || [];
   f.elements.type_id.innerHTML = types.map(t => `<option value="${t.id}">${esc(t.name)}</option>`).join("");
-  f.elements.type_id.value = w?.type_id && types.some(t => t.id === w.type_id) ? w.type_id : types[0]?.id || "";
+  f.elements.type_id.value =
+    w?.type_id && types.some(t => t.id === w.type_id)
+      ? w.type_id
+      : types.find(t => t.is_default)?.id || types[0]?.id || "";
   // Un seul type filtré dans la page WOD : un nouveau WOD prend ce type par défaut.
   if (!w && boxWodTypeFilter.size === 1 && types.some(t => boxWodTypeFilter.has(t.id)))
     f.elements.type_id.value = [...boxWodTypeFilter][0];

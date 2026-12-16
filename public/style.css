@@ -2103,12 +2103,17 @@ button:disabled {
   line-height: 1;
   flex: 0 0 auto;
 }
+#view-admin :is(#activitylist, #wodtypelist):not(.sorting) .admin-reorder {
+  display: none;
+}
+#view-admin :is(#activitylist, #wodtypelist) .admin-row,
 #userlist .admin-row {
   flex-wrap: wrap;
 }
 #userlist .admin-row > span:first-child {
   flex: 1 1 155px;
 }
+#view-admin :is(#activitylist, #wodtypelist) .admin-row-actions,
 #userlist .admin-row-actions {
   margin-left: auto;
   max-width: 100%;

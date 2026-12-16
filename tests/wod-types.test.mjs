@@ -5,14 +5,14 @@ import assert from "node:assert/strict";
 import {startWorker, client, ADMIN_EMAIL, today, mondayOf, addDays} from "./helpers.mjs";
 
 const PASSWORD = "MotDePasse-Test-123";
-let worker, alice, activityId, types, programId;
+let admin, worker, alice, activityId, types, programId;
 const weekSessions = async () => {
   const week = mondayOf(today());
   return (await alice.get(`/week-data?from=${week}&to=${addDays(week, 6)}`)).data.sessions;
 };
 before(async () => {
   worker = await startWorker();
-  const admin = client(worker.base);
+  admin = client(worker.base);
   alice = client(worker.base);
   await admin.post("/register", {email: ADMIN_EMAIL, password: PASSWORD});
   await alice.post("/register", {email: "alice@test.local", password: PASSWORD});
@@ -77,4 +77,21 @@ test("types de WOD : séance libre, type au choix (par défaut si non précisé)
     (await alice.get("/program-data")).data.wods[programId].find(w => w.id === plain.data.id).type_id,
     types["WOD"]
   );
+});
+
+test("Type par défaut réservé aux admins et indépendant du tri", async () => {
+  const path = "/admin/wod-types/default",
+    id = types.Gym;
+  assert.equal((await alice.put(path, {id})).status, 403);
+  assert.equal((await admin.put(path, {id})).status, 200);
+  assert.equal((await admin.put(path, {id: "inconnu"})).status, 404);
+  assert.equal((await admin.put("/admin/wod-types/order", {id, direction: -1})).status, 200);
+  const list = (await alice.get("/wod-types")).data.types;
+  assert.deepEqual(
+    list.filter(t => t.is_default).map(t => t.id),
+    [id]
+  );
+  const saved = await alice.post("/sessions", session({program_id: "none", wod_id: "other"}));
+  assert.equal((await weekSessions()).find(s => s.id === saved.data.id).type_id, id);
+  assert.equal((await admin.del("/admin/wod-types/" + id)).status, 409);
 });

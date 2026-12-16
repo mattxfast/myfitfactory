@@ -424,5 +424,7 @@ $("#authform").onsubmit = async e => {
 // Liste des types de WOD dans un menu ; non précisé, celui par défaut (le premier de la liste).
 function fillWodTypeSelect(select, selected = "") {
   select.innerHTML = wodTypes.map(t => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join("");
-  select.value = wodTypes.some(t => t.id === selected) ? selected : wodTypes[0]?.id || "";
+  select.value = wodTypes.some(t => t.id === selected)
+    ? selected
+    : wodTypes.find(t => t.is_default)?.id || wodTypes[0]?.id || "";
 }
