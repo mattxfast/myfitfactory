@@ -3,7 +3,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync} from "node:fs";
-import {googleHealth} from "../src/google-health.js";
+import {exportHealthSession, googleHealth} from "../src/google-health.js";
 import {personalEnergy, SESSION_COOKIE} from "../src/auth.js";
 import {startWorker, client, ADMIN_EMAIL} from "./helpers.mjs";
 
@@ -96,6 +96,7 @@ test("OAuth lié à la session, usage unique, chiffrement et diagnostic sans mes
   assert.deepEqual(await (await call("status", "a", "1", "GET")).json(), {connected: false});
   const auth = new URL((await (await call("connect")).json()).url);
   const scope = auth.searchParams.get("scope");
+  let tokenScope = scope;
   assert.equal(scope.split(" ").filter(s => s.endsWith(".readonly")).length, 3);
   const cb = "callback?code=example&state=" + auth.searchParams.get("state");
   const back = async (id, s) => (await call(cb, id, s, "GET")).headers.get("location");
@@ -128,9 +129,31 @@ test("OAuth lié à la session, usage unique, chiffrement et diagnostic sans mes
     if (String(url).endsWith("/token") && fault === "scope")
       return Response.json({access_token: "access", scope: scope.split(" ")[0]});
     if (String(url).endsWith("/token"))
-      return Response.json({scope, access_token: "access", refresh_token: "private-refresh"});
+      return Response.json({scope: tokenScope, access_token: "access", refresh_token: "private-refresh"});
     if (String(url).endsWith("/revoke")) return Response.json({});
     assert.equal(init.headers.Authorization, "Bearer access");
+    if (url.endsWith("/dataTypes/exercise/dataPoints")) {
+      assert.equal(init.method, "POST");
+      assert.equal(init.redirect, "manual");
+      assert.deepEqual(JSON.parse(init.body), {
+        dataSource: {recordingMethod: "MANUAL"},
+        exercise: {
+          exerciseType: "CROSSFIT",
+          displayName: "CrossFit",
+          interval: {
+            startTime: "2026-03-29T00:45:00.000Z",
+            endTime: "2026-03-29T01:15:00.000Z",
+            startUtcOffset: "3600s",
+            endUtcOffset: "7200s",
+          },
+          activeDuration: "1800s",
+          metricsSummary: {},
+        },
+      });
+      if (fault === "exercise-refused") return Response.json({}, {status: 403});
+      if (fault === "exercise-pending") return Response.json({name: "operations/test"});
+      return Response.json({done: true, response: {name: "exercise/test"}});
+    }
     if (String(url).endsWith("/identity")) {
       assert.equal(init.headers.Accept, "application/json");
       attempts++;
@@ -214,7 +237,31 @@ test("OAuth lié à la session, usage unique, chiffrement et diagnostic sans mes
   assert.notEqual(nextSecret, previous);
   assert.ok(!nextSecret.includes("replacement"));
   fault = "";
+  const exercise = {date: "2026-03-29", startedAt: "2026-03-29T00:45:00Z", duration: 30, activity: "CrossFit"};
+  const writeScope = "https://www.googleapis.com/auth/googlehealth.activity_and_fitness.writeonly";
+  assert.equal(await exportHealthSession(e, "a", exercise), undefined);
+  db.exec(readFileSync("health-migrations/0003_session_export.sql", "utf8"));
+  e.GH_EXPORT_SESSIONS = "1";
+  assert.equal(await exportHealthSession(e, "b", exercise), undefined);
+  assert.equal(await exportHealthSession(e, "a", exercise), "authorization");
+  assert.deepEqual(await (await call("status", "a", "1", "GET")).json(), {connected: true, sessionExport: false});
+  const writeAuth = new URL((await (await call("connect")).json()).url);
+  tokenScope = writeAuth.searchParams.get("scope");
+  assert.deepEqual(tokenScope.split(" "), [...scope.split(" "), writeScope]);
+  const writeCallback = "callback?code=example&state=" + writeAuth.searchParams.get("state");
+  assert.equal((await call(writeCallback, "a", "1", "GET")).headers.get("location"), "/#health-ok");
+  assert.deepEqual(await (await call("status", "a", "1", "GET")).json(), {connected: true, sessionExport: true});
+  assert.equal(await exportHealthSession(e, "a", {...exercise, date: "2026-03-28"}), "time");
+  assert.equal(await exportHealthSession(e, "a", exercise), "exported");
+  fault = "exercise-pending";
+  assert.equal(await exportHealthSession(e, "a", exercise), "pending");
+  fault = "exercise-refused";
+  assert.equal(await exportHealthSession(e, "a", exercise), "authorization");
+  fault = "";
+  tokenScope = scope;
+  assert.equal(await exportHealthSession(e, "a", exercise), "authorization");
   assert.equal((await (await call("disconnect")).json()).revoked, true);
+  assert.equal(await exportHealthSession(e, "a", exercise), "authorization");
   assert.equal((await call("diagnostic")).status, 409);
   db.close();
 });

@@ -1,6 +1,6 @@
 import {health} from "./health.js";
 import {importHealth} from "./health-import.js";
-import {googleHealth} from "./google-health.js";
+import {exportHealthSession, googleHealth} from "./google-health.js";
 import {
   REMINDER_DAYS,
   REMINDER_HOURS,
@@ -1377,7 +1377,9 @@ const invalidCardioIntensity = () =>
   json({error: "L’intensité cardiovasculaire doit aller de 0 à 4 ou rester non renseignée."}, 400);
 
 const activeSessionActivity = (e, activityId, adminEmail) =>
-  e.DB.prepare("SELECT id FROM activities WHERE id=? AND user_id=(SELECT id FROM users WHERE email=?) AND is_active=1")
+  e.DB.prepare(
+    "SELECT id,name FROM activities WHERE id=? AND user_id=(SELECT id FROM users WHERE email=?) AND is_active=1"
+  )
     .bind(activityId, adminEmail)
     .first();
 
@@ -5826,6 +5828,10 @@ async function api(r, e, p, ctx = null, apiUser = null) {
         Boolean(apiUser)
       );
     if (!checks) return json({error: "Mouvement inconnu ou non autorisé pour ce WOD."}, 400);
+    const startedAt =
+      typeof b.started_at === "string" && !Number.isNaN(Date.parse(b.started_at))
+        ? new Date(b.started_at).toISOString()
+        : new Date(Date.now() - duration * 60000).toISOString();
     try {
       await e.DB.batch([
         e.DB.prepare(
@@ -5839,9 +5845,7 @@ async function api(r, e, p, ctx = null, apiUser = null) {
           String(b.actual_comment || "").slice(0, 3000),
           b.activity_id,
           duration,
-          typeof b.started_at === "string" && !Number.isNaN(Date.parse(b.started_at))
-            ? new Date(b.started_at).toISOString()
-            : new Date(Date.now() - duration * 60000).toISOString(),
+          startedAt,
           new Date().toISOString(),
           box.wod?.id || null,
           box.value ?? daily.value ?? score.value,
@@ -5863,7 +5867,10 @@ async function api(r, e, p, ctx = null, apiUser = null) {
       return json({error: "Identifiant de séance indisponible."}, 409);
     }
     await afterTagging(ctx, e, u, id);
-    return json({ok: true, id});
+    const googleHealthExport = premium
+      ? await exportHealthSession(e, u.id, {date, startedAt, duration, activity: act.name})
+      : undefined;
+    return json({ok: true, id, ...(googleHealthExport ? {googleHealthExport} : {})});
   }
   m = p.match(SESSION_ID_PATH);
   if (m && r.method === "PUT") {

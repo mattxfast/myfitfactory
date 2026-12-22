@@ -9,9 +9,10 @@ dire « fais l'idée 7 ».
 - Nouvelle idée : l'ajouter dans la bonne rubrique avec le **numéro suivant le plus grand existant**.
 - *En italique* : la décision de Matt quand il y en a une.
 
-Prochain numéro libre : **109**
+Prochain numéro libre : **110**
 
 - [x] **108.** Santé personnelle et réserve d’énergie expérimentale (15/12/2026, import a56a6c6 et menu Santé 1675284).
+- [ ] **109.** Exporter les nouvelles séances du compte propriétaire vers Google Health. Implémentation testée avec un service simulé, activation OAuth et recette Google Health à confirmer.
 
 ## Fiabilité et exploitation
 

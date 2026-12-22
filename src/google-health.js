@@ -4,6 +4,8 @@ import {json} from "./http.js";
 const scopes = ["health_metrics_and_measurements", "sleep", "activity_and_fitness"].map(
   s => "https://www.googleapis.com/auth/googlehealth." + s + ".readonly"
 );
+const exerciseScope = "https://www.googleapis.com/auth/googlehealth.activity_and_fitness.writeonly";
+const exportEnabled = e => e.GH_EXPORT_SESSIONS === "1";
 const callback = "/api/google-health/callback";
 const random = () => b64(crypto.getRandomValues(new Uint8Array(32)));
 const fields = {
@@ -192,8 +194,13 @@ export async function googleHealth(r, e, userId) {
   try {
     const options = iv => ({name: "AES-GCM", iv, additionalData: enc.encode("google-health:" + userId)});
     if (action === "status" && r.method === "GET") {
-      const row = await sql("SELECT connected_at FROM google_health WHERE user_id=?").first();
-      return json({connected: !!row?.connected_at});
+      const enabled = exportEnabled(e);
+      const row = await sql(
+        enabled
+          ? "SELECT connected_at,session_export FROM google_health WHERE user_id=?"
+          : "SELECT connected_at FROM google_health WHERE user_id=?"
+      ).first();
+      return json({connected: !!row?.connected_at, ...(enabled ? {sessionExport: row?.session_export === 1} : {})});
     }
     if (action === "callback" && r.method === "GET") {
       const state = url.searchParams.get("state");
@@ -228,11 +235,19 @@ export async function googleHealth(r, e, userId) {
       const iv = crypto.getRandomValues(new Uint8Array(12));
       const secret =
         b64(iv) + "." + b64(await crypto.subtle.encrypt(options(iv), key, enc.encode(result.refresh_token)));
-      const saved = await e.HEALTH_DB.prepare(
-        "UPDATE google_health SET secret=?,connected_at=?,verifier=NULL,expires=NULL WHERE user_id=? AND verifier=?"
-      )
-        .bind(secret, Date.now(), userId, row.verifier)
-        .run();
+      const update = "UPDATE google_health SET secret=?,connected_at=?,verifier=NULL,expires=NULL";
+      const where = " WHERE user_id=? AND verifier=?";
+      const saved = await (
+        exportEnabled(e)
+          ? e.HEALTH_DB.prepare(update + ",session_export=?" + where).bind(
+              secret,
+              Date.now(),
+              Number(granted.has(exerciseScope)),
+              userId,
+              row.verifier
+            )
+          : e.HEALTH_DB.prepare(update + where).bind(secret, Date.now(), userId, row.verifier)
+      ).run();
       return back(saved.meta.changes === 1);
     }
     if (r.method !== "POST" || r.headers.get("Origin") !== url.origin) return fail(403);
@@ -249,7 +264,7 @@ export async function googleHealth(r, e, userId) {
         client_id: e.GH_CLIENT_ID.trim(),
         redirect_uri,
         response_type: "code",
-        scope: scopes.join(" "),
+        scope: (exportEnabled(e) ? [...scopes, exerciseScope] : scopes).join(" "),
         state,
         access_type: "offline",
         prompt: "consent",
@@ -310,9 +325,13 @@ export async function googleHealth(r, e, userId) {
 }
 
 // Accès exclusivement interne, jamais exposé dans une réponse HTTP.
-export async function healthAccess(e, userId) {
+export async function healthAccess(e, userId, exercise = false) {
   if (!personalEnergy(e, userId) || !e.HEALTH_DB || e.HEALTH_DB === e.DB) return null;
-  const row = await e.HEALTH_DB.prepare("SELECT secret, connected_at FROM google_health WHERE user_id=?")
+  const row = await e.HEALTH_DB.prepare(
+    exercise
+      ? "SELECT secret, connected_at FROM google_health WHERE user_id=? AND session_export=1"
+      : "SELECT secret, connected_at FROM google_health WHERE user_id=?"
+  )
     .bind(userId)
     .first();
   if (!row?.secret) return null;
@@ -334,7 +353,65 @@ export async function healthAccess(e, userId) {
       .run();
     if (!saved.meta.changes) return null;
   }
+  if (exercise && result.scope && !result.scope.split(/\s+/).includes(exerciseScope)) return null;
   return {access: result.access_token, connected: row.connected_at};
+}
+
+const exerciseTime = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Europe/Paris",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  timeZoneName: "longOffset",
+});
+const googleOffset = parts => {
+  const offset = parts.find(part => part.type === "timeZoneName").value;
+  if (offset === "GMT") return "0s";
+  const [, sign, hour, minute] = /^GMT([+-])(\d{2}):(\d{2})$/.exec(offset);
+  return (sign === "-" ? -1 : 1) * (Number(hour) * 3600 + Number(minute) * 60) + "s";
+};
+
+export async function exportHealthSession(e, userId, {date, startedAt, duration, activity}) {
+  if (!exportEnabled(e) || !personalEnergy(e, userId)) return;
+  try {
+    const connection = await healthAccess(e, userId, true);
+    if (!connection) return "authorization";
+    const start = new Date(startedAt);
+    const end = new Date(start.getTime() + duration * 60000);
+    const parts = exerciseTime.formatToParts(start);
+    const part = type => parts.find(item => item.type === type).value;
+    if ([part("year"), part("month"), part("day")].join("-") !== date) return "time";
+    const response = await fetch("https://health.googleapis.com/v4/users/me/dataTypes/exercise/dataPoints", {
+      method: "POST",
+      redirect: "manual",
+      headers: {Authorization: "Bearer " + connection.access, "Content-Type": "application/json"},
+      signal: AbortSignal.timeout(4500),
+      body: JSON.stringify({
+        dataSource: {recordingMethod: "MANUAL"},
+        exercise: {
+          exerciseType: /^cross\s*fit$/i.test(activity.trim()) ? "CROSSFIT" : "OTHER",
+          displayName: activity,
+          interval: {
+            startTime: start.toISOString(),
+            endTime: end.toISOString(),
+            startUtcOffset: googleOffset(parts),
+            endUtcOffset: googleOffset(exerciseTime.formatToParts(end)),
+          },
+          activeDuration: duration * 60 + "s",
+          metricsSummary: {},
+        },
+      }),
+    });
+    if (response.status === 401 || response.status === 403) return "authorization";
+    if (!response.ok) return "failed";
+    const operation = await response.json();
+    if (operation?.error) return "failed";
+    if (operation?.done && operation.response) return "exported";
+    return operation?.name && !operation.done ? "pending" : "unknown";
+  } catch {
+    // Sans clé d’idempotence Google, une réponse perdue ne doit pas provoquer un deuxième POST.
+    return "unknown";
+  }
 }
 
 export async function points(access, type, startTime, endTime, raw = false) {

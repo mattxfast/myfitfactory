@@ -367,6 +367,7 @@ async function loadGoogleHealth() {
   }
   const status = $("#health-status"),
     action = $("#health-action"),
+    authorizeExport = $("#health-export"),
     remove = $("#health-remove"),
     results = $("#health-results");
   const request = path => sendApi("/google-health/" + path, path === "status" ? "GET" : "POST", null, 30000);
@@ -375,6 +376,7 @@ async function loadGoogleHealth() {
   status.textContent = "Vérification de la connexion…";
   action.disabled = true;
   remove.hidden = true;
+  authorizeExport.hidden = true;
   try {
     state = await request("status");
   } catch (error) {
@@ -395,8 +397,13 @@ async function loadGoogleHealth() {
     state.connected = connected;
     loadHealthSettings(active, connected);
     remove.hidden = !connected;
+    authorizeExport.hidden = !connected || state.sessionExport !== false;
     action.textContent = connected ? "Vérifier les données" : "Connecter Google Health";
-    status.textContent = connected ? "Compte connecté." : "Compte non connecté.";
+    status.textContent = connected
+      ? state.sessionExport
+        ? "Compte connecté. Les nouvelles séances sont exportées vers Google Health."
+        : "Compte connecté."
+      : "Compte non connecté.";
   };
   update(state.connected);
   if (outcome.startsWith("#health-error")) {
@@ -457,7 +464,7 @@ async function loadGoogleHealth() {
           empty: "La réponse de Google ne contient pas de jeton.",
           redirect_uri_mismatch: "Vérifie l’adresse de retour du client Web.",
           invalid_request: "Google a rejeté le format de la demande.",
-          invalid_scope: "Vérifie les autorisations Google Health en lecture seule.",
+          invalid_scope: "Vérifie les autorisations Google Health configurées pour le client OAuth.",
           unauthorized_client: "Le client OAuth ne permet pas cet échange. Vérifie le type Application Web.",
           deleted_client: "Le client OAuth a été supprimé.",
           invalid_dpop_proof: "Vérifie les exigences DPoP du client OAuth.",
@@ -486,7 +493,7 @@ async function loadGoogleHealth() {
     }
   }
   if (outcome.startsWith("#health-")) $("#health-panel").scrollIntoView({block: "center"});
-  action.disabled = remove.disabled = false;
+  action.disabled = remove.disabled = authorizeExport.disabled = false;
   const labels = {
     "heart-rate": "Fréquence cardiaque",
     "heart-rate-variability": "Variabilité cardiaque",
@@ -497,7 +504,7 @@ async function loadGoogleHealth() {
   };
   async function run(path) {
     if (!active()) return;
-    action.disabled = remove.disabled = true;
+    action.disabled = remove.disabled = authorizeExport.disabled = true;
     status.textContent = "Vérification en cours…";
     results.replaceChildren();
     try {
@@ -508,6 +515,7 @@ async function loadGoogleHealth() {
         return;
       }
       if (path === "disconnect") {
+        if (state.sessionExport !== undefined) state.sessionExport = false;
         update(false);
         if (!data.revoked) status.textContent = "Déconnecté ici. Vérifie aussi les accès dans ton compte Google.";
         return;
@@ -546,10 +554,11 @@ async function loadGoogleHealth() {
         ? "Délai dépassé ou réseau indisponible. Réessaie sans déconnecter ton compte."
         : error.message || "Diagnostic indisponible.";
     } finally {
-      if (active()) action.disabled = remove.disabled = false;
+      if (active()) action.disabled = remove.disabled = authorizeExport.disabled = false;
     }
   }
   action.onclick = () => run(state.connected ? "diagnostic" : "connect");
+  authorizeExport.onclick = () => run("connect");
   remove.onclick = () => run("disconnect");
 }
 

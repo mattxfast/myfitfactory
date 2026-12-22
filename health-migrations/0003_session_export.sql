@@ -1,0 +1,1 @@
+ALTER TABLE google_health ADD COLUMN session_export INTEGER NOT NULL DEFAULT 0;

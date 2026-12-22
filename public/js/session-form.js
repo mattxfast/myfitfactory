@@ -714,7 +714,10 @@ async function saveSession(event) {
   if (boxWod || dailyWod) Object.assign(body, {program_id: "none", wod_id: "other"});
   try {
     if (joinFromForm) body.daily_wod_id = (await attachCommonWod(dailyWod.id)).id;
-    await api(id ? "/sessions/" + id : "/sessions", {method: id ? "PUT" : "POST", body: JSON.stringify(body)});
+    const saved = await api(id ? "/sessions/" + id : "/sessions", {
+      method: id ? "PUT" : "POST",
+      body: JSON.stringify(body),
+    });
     if (!boxWod && !dailyWod)
       await api("/weekly-plans", {
         method: "DELETE",
@@ -724,7 +727,15 @@ async function saveSession(event) {
     selectedWeekStart = mondayOf(body.session_date);
     await load(); // recharge aussi les programmes (état « contient des séances »)
     renderWeek();
-    toast(id ? "Séance modifiée." : "Séance enregistrée.");
+    const exportMessage = {
+      exported: "Activité créée dans Google Health.",
+      pending: "Google Health traite l’activité.",
+      authorization: "Autorise l’export dans Mon compte → Google Health.",
+      time: "Google Health : vérifie la date et l’heure de début de la séance.",
+      failed: "Google Health a refusé l’export.",
+      unknown: "Export Google Health non confirmé.",
+    }[saved?.googleHealthExport];
+    toast(id ? "Séance modifiée." : "Séance enregistrée." + (exportMessage ? " " + exportMessage : ""));
     if (!id) suggestSessionRecords(detailedResult, body.session_date).catch(() => {});
   } catch (x) {
     $("#sessionerror").textContent = x.message;
