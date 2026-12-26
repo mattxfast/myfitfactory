@@ -165,3 +165,26 @@ test("Secours sans rollUp, dédoublonnage des échantillons de pouls", async con
   const data = await collect("mock", day, "2026-10-11");
   assert.deepEqual(data[day].hr, {[t]: 70});
 });
+test("Sommeil consolidé au réveil, priorité au marquage principal et secours brut", async context => {
+  let raw = 0,
+    empty = false;
+  const sleep = {
+    interval: {startTime: new Date(t - 3600000).toISOString(), endTime: new Date(t + 3600000).toISOString()},
+    summary: {minutesAsleep: 105},
+    metadata: {mainSleep: true},
+  };
+  context.mock.method(globalThis, "fetch", async url => {
+    if (!url.includes("/sleep/")) return Response.json({});
+    if (url.includes(":reconcile")) {
+      if (empty) return Response.json({});
+    } else raw++;
+    return Response.json({dataPoints: [{sleep}]});
+  });
+  const read = async () => (await collect("mock", day, "2026-10-11"))[day];
+  const data = await read();
+  assert.equal(raw, 0);
+  assert.equal(replay([{day, ...data}], day)[0].minutes, 105);
+  empty = true;
+  assert.deepEqual((await read()).sleep, data.sleep);
+  assert.equal(raw, 1);
+});

@@ -128,3 +128,5 @@ Le contexte de coaching inclut uniquement sur demande explicite un bilan energy_
 Le menu Santé utilise GET /api/health?local=1, limité à la même session propriétaire. Le navigateur rejoue les agrégats en mémoire avec le moteur commun pour limiter le temps CPU du Worker. Une source en panne est indiquée comme non actualisée et ses anciennes valeurs sont préservées. Les requêtes cardiaques sont découpées à la journée.
 
 Les lectures et la révocation Google Health utilisent le mode de redirection manuel compatible avec Workers. Une réponse 3xx est traitée comme un échec sans transmettre le jeton à une autre adresse.
+
+Sommeil Google Health. Le diagnostic et les imports consultent les sessions consolidées via dataPoints:reconcile, puis les données brutes si nécessaire. Une nuit est rangée à sa date de réveil à Paris. Le marquage principal fourni par Google est prioritaire, même pour les nuits de moins de trois heures. Le diagnostic seul ne met pas à jour l’historique.

@@ -64,8 +64,8 @@ export function replay(days, selected, now = Date.now(), p = model) {
     const strain = (d.hrv && hrv && d.hrv < 0.85 * hrv ? 1 : 0) + (rest && d.rest > rest + 4 ? 1 : 0);
     const nights = [...(d.sleep || []), ...(days[i + 1]?.sleep || [])].sort((a, b) => a[0] - b[0]);
     const main = nights
-      .filter(x => x[1] > start && x[1] <= end && x[1] - x[0] >= 3 * 3600000)
-      .sort((a, b) => b[1] - b[0] - (a[1] - a[0]))[0];
+      .filter(x => x[1] >= start && x[1] < end && (x[3] === true || x[1] - x[0] >= 3 * 3600000))
+      .sort((a, b) => Number(b[3] === true) - Number(a[3] === true) || b[1] - b[0] - (a[1] - a[0]))[0];
     const workouts = d.workouts || [],
       f = d.feedback || {};
     const result = {

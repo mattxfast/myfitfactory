@@ -1,5 +1,5 @@
 import {memberAccess} from "./auth.js";
-import {healthAccess, points} from "./google-health.js";
+import {healthAccess, points, sleepPoints} from "./google-health.js";
 import {midnight, shift, localDay} from "../public/js/energy-model.js";
 export {midnight, shift, localDay};
 const iso = t => new Date(t).toISOString();
@@ -46,7 +46,8 @@ export async function collect(access, start, end) {
                   : await points(access, type, iso(from), iso(until)))
               );
             }
-          } else rows = await points(access, type, daily ? start : iso(a), daily ? end : iso(b));
+          } else if (type === "sleep") rows = await sleepPoints(access, iso(a), iso(b));
+          else rows = await points(access, type, daily ? start : iso(a), daily ? end : iso(b));
           break;
         } catch (err) {
           if (attempt || / 4\d\d$/.test(err.message))
@@ -68,8 +69,13 @@ export async function collect(access, start, end) {
             to = Date.parse(s.interval.endTime);
           const entry = days[localDay(to)];
           if (entry && from < to && to - from <= 86400000) {
-            const minutes = Number(s.summary?.minutesAsleep);
-            entry.sleep.push([from, to, Number.isFinite(minutes) ? Math.min(minutes, (to - from) / 60000) : null]);
+            const minutes = s.summary?.minutesAsleep == null ? NaN : Number(s.summary.minutesAsleep);
+            entry.sleep.push([
+              from,
+              to,
+              Number.isFinite(minutes) ? Math.min(minutes, (to - from) / 60000) : null,
+              ...(s.metadata?.mainSleep === true ? [true] : []),
+            ]);
           }
         } else {
           if (!Number.isFinite(Date.parse(p.startTime))) throw new Error(type + " format");

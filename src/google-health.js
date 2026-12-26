@@ -104,6 +104,16 @@ async function diagnostic(access) {
   await Promise.all(
     Object.entries(fields).map(async ([type, field]) => {
       samples[type] = null;
+      if (type === "sleep") {
+        try {
+          samples.sleep = (await sleepPoints(access, start, end)).length > 0;
+        } catch (error) {
+          errors.sleep = /^sleep [0-9]{3}$/.test(error.message)
+            ? error.message.replace("sleep", "HTTP")
+            : "Lecture impossible";
+        }
+        return;
+      }
       const url = new URL("https://health.googleapis.com/v4/users/me/dataTypes/" + type + "/dataPoints");
       const daily = field.endsWith(".date");
       const from = daily ? start.slice(0, 10) : start,
@@ -337,11 +347,28 @@ export async function healthAccess(e, userId) {
   return {access: result.access_token, connected: row.connected_at};
 }
 
-export async function points(access, type, startTime, endTime, raw = false) {
+// En cas de flux consolidé vide ou indisponible, essayer les sessions brutes.
+export async function sleepPoints(access, start, end) {
+  let failed = false;
+  try {
+    const rows = await points(access, "sleep", start, end, false, true);
+    if (rows.length) return rows;
+  } catch (error) {
+    if (/^sleep (401|403|429)$/.test(error.message)) throw error;
+    failed = true;
+  }
+  const rows = await points(access, "sleep", start, end);
+  if (!rows.length && failed) throw new Error("sleep format");
+  return rows;
+}
+export async function points(access, type, startTime, endTime, raw = false, reconcile = false) {
   const field = fields[type],
     roll = !raw && (type === "heart-rate" || type === "steps");
   const url = new URL(
-    "https://health.googleapis.com/v4/users/me/dataTypes/" + type + "/dataPoints" + (roll ? ":rollUp" : "")
+    "https://health.googleapis.com/v4/users/me/dataTypes/" +
+      type +
+      "/dataPoints" +
+      (roll ? ":rollUp" : reconcile ? ":reconcile" : "")
   );
   const out = [];
   let pageToken;
@@ -363,6 +390,15 @@ export async function points(access, type, startTime, endTime, raw = false) {
     });
     if (!res.ok) throw new Error(type + " " + res.status);
     const data = await res.json();
+    if (
+      type === "sleep" &&
+      (!data ||
+        typeof data !== "object" ||
+        Array.isArray(data) ||
+        data.error ||
+        (data.dataPoints !== undefined && !Array.isArray(data.dataPoints)))
+    )
+      throw new Error("sleep format");
     out.push(...(data[roll ? "rollupDataPoints" : "dataPoints"] || []));
     pageToken = data.nextPageToken;
     if (!pageToken) return out;
