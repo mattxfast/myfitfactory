@@ -1,11 +1,11 @@
 import {personalEnergy} from "./auth.js";
 import {json} from "./http.js";
-import {midnight, shift, localDay} from "./health-import.js";
+import {importHealth, midnight, shift, localDay} from "./health-import.js";
 import {replay, model, workout} from "../public/js/energy-model.js";
 import {sessionResultView, storedSessionResult} from "./session-results.js";
 const valid = d =>
   typeof d === "string" && /^\d{4}-\d\d-\d\d$/.test(d) && Number.isFinite(Date.parse(d)) && shift(d, 0) === d;
-export async function health(r, e, id, prSelect, coach = false) {
+export async function health(r, e, id, prSelect, coach = false, ctx = null) {
   if (!personalEnergy(e, id) || !e.HEALTH_DB || e.HEALTH_DB === e.DB)
     return coach ? {} : json({error: "Introuvable."}, 404);
   const sql = (q, ...args) => e.HEALTH_DB.prepare(q).bind(id, ...args);
@@ -27,7 +27,12 @@ export async function health(r, e, id, prSelect, coach = false) {
         sql("DELETE FROM energy_days WHERE user_id=?"),
         sql("DELETE FROM energy_feedback WHERE user_id=?"),
       ]);
-    } else if (b.action === "sync") {
+    } else if (b.action === "sync" || b.action === "refresh") {
+      const quick = b.action === "refresh";
+      if (quick) {
+        b.from = shift(today, -1);
+        b.to = today;
+      }
       if (
         !valid(b.from) ||
         !valid(b.to) ||
@@ -40,12 +45,16 @@ export async function health(r, e, id, prSelect, coach = false) {
       if (!(await sql("SELECT 1 FROM google_health WHERE user_id=? AND secret IS NOT NULL").first()))
         return json({error: "Connecte Google Health dans Mon compte."}, 409);
       const saved = await sql(
-        "INSERT INTO energy_import(user_id,cursor,until_day) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET cursor=excluded.cursor,until_day=excluded.until_day,error=NULL,locked=0 WHERE energy_import.locked<?",
+        "INSERT INTO energy_import(user_id,cursor,until_day) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET cursor=excluded.cursor,until_day=excluded.until_day,error=NULL,locked=0 WHERE energy_import.locked<? AND (energy_import.cursor>=energy_import.until_day OR energy_import.error IS NOT NULL)",
         b.from,
         shift(b.to, 1),
         Date.now()
       ).run();
-      if (!saved.meta.changes) return json({error: "Import en cours, réessaie dans une minute."}, 409);
+      if (!saved.meta.changes) return json({error: "Synchronisation déjà en cours."}, 409);
+      if (quick) {
+        if (ctx) ctx.waitUntil(importHealth(e));
+        return json({queued: true}, 202);
+      }
     } else if (b.action === "options" && typeof b.automatic === "boolean" && typeof b.coach === "boolean") {
       await sql(
         "INSERT INTO energy_import(user_id,cursor,until_day,automatic,coach) VALUES(?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET automatic=excluded.automatic,coach=excluded.coach",

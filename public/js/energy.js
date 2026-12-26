@@ -3,7 +3,7 @@ function clearEnergy() {
   energyRequest++;
   $("#view-health").replaceChildren();
 }
-async function loadEnergy(day = "", period = 1) {
+async function loadEnergy(day = "", period = 1, refreshed = false) {
   const box = $("#view-health"),
     owner = user?.id,
     seq = ++energyRequest;
@@ -17,6 +17,7 @@ async function loadEnergy(day = "", period = 1) {
       day: requested,
       until,
       meta,
+      job,
       today: now,
       version,
     } = await sendApi("/health?local=1" + (day ? "&day=" + encodeURIComponent(day) : ""), "GET", null, 30000);
@@ -148,7 +149,7 @@ async function loadEnergy(day = "", period = 1) {
 <button class="smallbtn" id="er-next" aria-label="Jour suivant" ${d.day >= now ? "disabled" : ""}>›</button>
 </div></div><div class="er-period" role="group" aria-label="Période">` +
       select +
-      "</div>" +
+      '</div><div class="er-row er-sync-bar"><small role="status" id="er-sync-status"></small><button type="button" class="smallbtn" id="er-sync-now" title="Actualiser hier et aujourd’hui">Synchroniser</button></div>' +
       '<div class="weekheading"><h2>Energy Reserve</h2><span>Privé · ' +
       esc(version) +
       '</span></div><section class="er-panel card"><small>' +
@@ -205,6 +206,62 @@ async function loadEnergy(day = "", period = 1) {
         : "") +
       "<small>Estimation expérimentale de bien-être.</small></section>";
     const open = (date, n = 1) => loadEnergy(date, n);
+    const sync = $("#er-sync-now"),
+      message = $("#er-sync-status");
+    const pending = j => j && !j.error && j.cursor < j.until_day;
+    const failure = j =>
+      j?.error === "OAuth" ? "Reconnecte Google Health dans Mon compte." : "Synchronisation interrompue. Réessaie.";
+    const stamp = meta.synced
+      ? new Date(meta.synced).toLocaleString("fr-FR", {
+          day: "2-digit",
+          month: "2-digit",
+          hour: "2-digit",
+          minute: "2-digit",
+          timeZone: "Europe/Paris",
+        })
+      : "";
+    const current = map.get(now);
+    message.textContent = job?.error
+      ? failure(job)
+      : refreshed && current?.missing?.includes("sleep")
+        ? "Sommeil non actualisé."
+        : refreshed && current?.sleep?.length === 0
+          ? "Synchro terminée · aucun sommeil reçu aujourd’hui."
+          : stamp
+            ? "Dernière synchro · " + stamp
+            : "Pas encore synchronisé";
+    async function synchronize(start) {
+      if (!active() || sync.disabled) return;
+      sync.disabled = true;
+      message.textContent = "Synchronisation en cours…";
+      try {
+        if (start) await sendApi("/health", "POST", {action: "refresh"});
+        while (active()) {
+          await new Promise(resolve => setTimeout(resolve, start ? 3000 : 10000));
+          if (!active()) return;
+          const state = await sendApi("/health?settings=1", "GET");
+          if (!active()) return;
+          if (state.job?.error) {
+            message.textContent = failure(state.job);
+            return;
+          }
+          if (!state.job) {
+            message.textContent = "Synchronisation annulée.";
+            return;
+          }
+          if (!pending(state.job)) {
+            await loadEnergy(start ? state.today : d.day, period, start);
+            return;
+          }
+        }
+      } catch (err) {
+        if (active()) message.textContent = err.message;
+      } finally {
+        if (active()) sync.disabled = false;
+      }
+    }
+    sync.onclick = () => synchronize(true);
+    if (pending(job)) synchronize(false);
     $("#er-day").onchange = e => {
       if (e.target.value) open(e.target.value, period);
     };

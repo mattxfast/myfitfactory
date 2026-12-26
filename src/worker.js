@@ -3044,7 +3044,8 @@ async function api(r, e, p, ctx = null, apiUser = null) {
       (r.method === "POST" && ["/api/daily-wods", "/api/meal-analysis"].includes(p)))
   )
     return json({error: "Accès IA requis."}, 403);
-  if (p === "/api/health") return apiUser ? json({error: "Introuvable."}, 404) : health(r, e, u.id, PR_SELECT);
+  if (p === "/api/health")
+    return apiUser ? json({error: "Introuvable."}, 404) : health(r, e, u.id, PR_SELECT, false, ctx);
   if (p.startsWith("/api/google-health/")) {
     if (apiUser) return json({error: "Introuvable."}, 404);
     return googleHealth(r, e, u.id);

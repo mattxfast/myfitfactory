@@ -83,6 +83,8 @@ test("Santé : opt-in, isolation, import borné, ressenti et effacement", async 
   assert.equal(prefs.job.cursor, prefs.job.until_day);
   assert.equal((await call({action: "sync", from: "2026-01-01", to: day})).status, 400);
   assert.equal((await call({action: "sync", from: day, to: day})).status, 200);
+  assert.equal((await call({action: "refresh"})).status, 409);
+  assert.equal((await (await health(settings, e, "a", "")).json()).job.cursor, day);
   assert.deepEqual(await call(null, "a", true), {});
   assert.equal((await call({action: "feedback", day, fatigue: 3, stress: 5, soreness: 1})).status, 200);
   db.prepare("INSERT INTO energy_days VALUES(?,?,?,?)").run("a", day, JSON.stringify(sample()), 1);
@@ -103,6 +105,14 @@ test("Santé : opt-in, isolation, import borné, ressenti et effacement", async 
   assert.ok((await call(null, "a", true)).energy_reserve);
   await call({action: "erase"});
   assert.equal((await (await call()).json()).meta.latest, null);
+  assert.equal((await call({action: "refresh"}, "b")).status, 404);
+  assert.equal((await call({action: "refresh", from: day, to: day})).status, 202);
+  const recent = await (await health(settings, e, "a", "")).json();
+  assert.equal(Date.parse(recent.today) - Date.parse(recent.job.cursor), 86400000);
+  assert.equal(Date.parse(recent.job.until_day) - Date.parse(recent.today), 86400000);
+  assert.equal((await call({action: "refresh"})).status, 409);
+  db.exec("DELETE FROM google_health");
+  assert.equal((await call({action: "refresh"})).status, 409);
 });
 import {collect} from "../src/health-import.js";
 test("Google Health v4 : agrégats, pagination, heures de Paris et doublons", async context => {

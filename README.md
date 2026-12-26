@@ -130,3 +130,5 @@ Le menu Santé utilise GET /api/health?local=1, limité à la même session prop
 Les lectures et la révocation Google Health utilisent le mode de redirection manuel compatible avec Workers. Une réponse 3xx est traitée comme un échec sans transmettre le jeton à une autre adresse.
 
 Sommeil Google Health. Le diagnostic et les imports consultent les sessions consolidées via dataPoints:reconcile, puis les données brutes si nécessaire. Une nuit est rangée à sa date de réveil à Paris. Le marquage principal fourni par Google est prioritaire, même pour les nuits de moins de trois heures. Le diagnostic seul ne met pas à jour l’historique.
+
+Dans Santé, « Synchroniser » lance immédiatement une lecture d’hier et d’aujourd’hui (heure de Paris) via POST /api/health avec l’action refresh. Le serveur fixe les dates et protège le travail en cours contre les doublons. La page suit la progression, puis revient à aujourd’hui et recalcule la réserve. Les préférences horaires et de partage restent inchangées.
