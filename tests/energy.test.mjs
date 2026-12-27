@@ -1,3 +1,4 @@
+import {googleWeight} from "../src/google-health.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {midnight, localDay, importHealth} from "../src/health-import.js";
@@ -43,7 +44,7 @@ test("Sommeil, bureau, effort unique, absence, recalcul et continuité", () => {
   assert.ok(Math.abs(second.points[0].value - good.score) <= 2);
   assert.deepEqual(calc(sample()), good);
 });
-test("Santé : opt-in, isolation, import borné, ressenti et effacement", async () => {
+test("Santé : opt-in, isolation, import borné, ressenti et effacement", async t => {
   const db = new DatabaseSync(":memory:");
   for (const name of ["0001_google_health", "0002_energy"])
     db.exec(readFileSync("health-migrations/" + name + ".sql", "utf8"));
@@ -103,7 +104,25 @@ test("Santé : opt-in, isolation, import borné, ressenti et effacement", async 
   assert.equal(simulated.score, result.history.at(-1).score);
   await call({action: "options", automatic: false, coach: true});
   assert.ok((await call(null, "a", true)).energy_reserve);
+  db.exec("UPDATE google_health SET connected_at=1");
+  const auth = {access: "mock", connected: 1},
+    now = Date.now();
+  const point = (delta, weightGrams) => ({
+    weight: {weightGrams, sampleTime: {physicalTime: new Date(now + delta).toISOString()}},
+  });
+  const mock = t.mock.method(globalThis, "fetch", async url => {
+    assert.match(String(url), /dataTypes\/weight/);
+    return Response.json({dataPoints: [point(-1000, 72580), point(-2000, 84000), point(60000, 90000), point(0, 0)]});
+  });
+  assert.equal(await googleWeight(e, "b", auth), null);
+  assert.deepEqual(await googleWeight(e, "a", auth), {kg: 72.6, measured: now - 1000});
+  const weightRequest = new Request("https://example.org/api/health?weight=1");
+  assert.equal((await (await health(weightRequest, e, "a", "")).json()).weight.kg, 72.6);
+  assert.equal(mock.mock.callCount(), 1);
+  mock.mock.mockImplementation(async () => Response.error());
+  assert.equal((await googleWeight(e, "a", auth)).stale, true);
   await call({action: "erase"});
+  assert.equal(db.prepare("SELECT count(*) n FROM health_weight").get().n, 0);
   assert.equal((await (await call()).json()).meta.latest, null);
   assert.equal((await call({action: "refresh"}, "b")).status, 404);
   assert.equal((await call({action: "refresh", from: day, to: day})).status, 202);

@@ -1,5 +1,5 @@
 import {memberAccess} from "./auth.js";
-import {healthAccess, points, sleepPoints} from "./google-health.js";
+import {googleWeight, healthAccess, points, sleepPoints} from "./google-health.js";
 import {midnight, shift, localDay} from "../public/js/energy-model.js";
 export {midnight, shift, localDay};
 const iso = t => new Date(t).toISOString();
@@ -136,7 +136,10 @@ export async function importHealth(e) {
     if (!auth) throw new Error("OAuth");
     const end = [job.until_day, shift(job.cursor, 5)].sort()[0];
     stage = "Lecture";
-    const days = await collect(auth.access, job.cursor, end);
+    const [days] = await Promise.all([
+      collect(auth.access, job.cursor, end),
+      end > localDay(Date.now()) ? googleWeight(e, id, auth) : null,
+    ]);
     stage = "Enregistrement";
     if (days[job.cursor].missing) {
       const previous = await sql(

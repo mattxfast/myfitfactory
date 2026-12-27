@@ -1,6 +1,6 @@
 import {health} from "./health.js";
 import {importHealth} from "./health-import.js";
-import {googleHealth} from "./google-health.js";
+import {googleHealth, googleWeight} from "./google-health.js";
 import {
   REMINDER_DAYS,
   REMINDER_HOURS,
@@ -3021,6 +3021,8 @@ async function api(r, e, p, ctx = null, apiUser = null) {
   const u = apiUser || (await me(r, e));
   if (!u) return json({error: "Connexion requise."}, 401);
   const {is_ai: ai, is_premium: premium} = memberAccess(e, u);
+  const profileWeight = async () =>
+    !apiUser && premium ? ((await googleWeight(e, u.id))?.kg ?? u.body_weight_kg) : u.body_weight_kg;
   if (!premium && (p === "/api/health" || p.startsWith("/api/google-health/")))
     return json({error: "Introuvable."}, 404);
   if (!premium && /^\/api\/(meals|meal-analysis|food-products)(\/|$)/.test(p))
@@ -4080,7 +4082,7 @@ async function api(r, e, p, ctx = null, apiUser = null) {
       .all();
     return json({
       meals: x.results.map(row => ({...row, items: JSON.parse(row.items || "[]")})),
-      energy: estimateDailyEnergy(u, to, training.results),
+      energy: estimateDailyEnergy({...u, body_weight_kg: await profileWeight()}, to, training.results),
     });
   }
   if (
@@ -4218,6 +4220,8 @@ async function api(r, e, p, ctx = null, apiUser = null) {
     // Profil d'athlète (score de forme) : seulement les champs envoyés, chacun validé.
     const athlete = athleteProfileInput(b);
     if (athlete.error) return json({error: athlete.error}, 400);
+    if ("body_weight_kg" in athlete && !apiUser && premium && (await googleWeight(e, u.id))?.kg)
+      delete athlete.body_weight_kg;
     if (athlete.birth_date && athlete.birth_date > addDays(localToday(), -365 * 10))
       return json({error: "Date de naissance invalide."}, 400);
     const next = {
@@ -4346,7 +4350,7 @@ async function api(r, e, p, ctx = null, apiUser = null) {
     return json(
       computeFitness({
         today,
-        profile: {body_weight_kg: u.body_weight_kg, birth_date: u.birth_date, sex: u.sex},
+        profile: {body_weight_kg: await profileWeight(), birth_date: u.birth_date, sex: u.sex},
         records: records.results,
         sessionDates: sessionsRows.results.map(x => x.session_date),
         movementNames: names.results.map(x => x.name),

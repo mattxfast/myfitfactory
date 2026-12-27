@@ -1,0 +1,1 @@
+CREATE TABLE IF NOT EXISTS health_weight(user_id TEXT PRIMARY KEY REFERENCES google_health(user_id) ON DELETE CASCADE, connected_at INTEGER NOT NULL, measured INTEGER, kg REAL, checked INTEGER NOT NULL);

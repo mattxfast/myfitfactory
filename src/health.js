@@ -1,3 +1,4 @@
+import {googleWeight, ensureWeight} from "./google-health.js";
 import {personalEnergy} from "./auth.js";
 import {json} from "./http.js";
 import {importHealth, midnight, shift, localDay} from "./health-import.js";
@@ -12,6 +13,8 @@ export async function health(r, e, id, prSelect, coach = false, ctx = null) {
   const today = localDay(Date.now()),
     url = new URL(r.url),
     invalid = () => json({error: "Vérifie les dates et les valeurs."}, 400);
+  if (!coach && r.method === "GET" && url.searchParams.get("weight") === "1")
+    return json({weight: await googleWeight(e, id)});
   const job = await sql("SELECT cursor,until_day,error,automatic,coach FROM energy_import WHERE user_id=?").first();
   if (!coach && r.method === "GET" && url.searchParams.get("settings") === "1") {
     const {synced} = await sql("SELECT max(synced) synced FROM energy_days WHERE user_id=?").first();
@@ -22,7 +25,9 @@ export async function health(r, e, id, prSelect, coach = false, ctx = null) {
     const b = await r.json().catch(() => null);
     if (!b) return invalid();
     if (b.action === "erase") {
+      await ensureWeight(e.HEALTH_DB);
       await e.HEALTH_DB.batch([
+        sql("DELETE FROM health_weight WHERE user_id=?"),
         sql("DELETE FROM energy_import WHERE user_id=?"),
         sql("DELETE FROM energy_days WHERE user_id=?"),
         sql("DELETE FROM energy_feedback WHERE user_id=?"),

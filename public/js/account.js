@@ -6,7 +6,7 @@ function fillProfileForm() {
   const f = $("#profileform").elements;
   f.first_name.value = user.first_name || "";
   f.last_name.value = user.last_name || "";
-  f.body_weight_kg.value = user.body_weight_kg ?? "";
+  displayProfileWeight();
   f.height_cm.value = user.height_cm ?? "";
   f.birth_date.value = user.birth_date || "";
   f.birth_date.max = addDays(today(), -3650);
@@ -22,7 +22,7 @@ $("#profileform").onsubmit = async e => {
       body: JSON.stringify({
         first_name: f.get("first_name"),
         last_name: f.get("last_name"),
-        body_weight_kg: f.get("body_weight_kg"),
+        ...(e.target.elements.body_weight_kg.readOnly ? {} : {body_weight_kg: f.get("body_weight_kg")}),
         height_cm: f.get("height_cm"),
         birth_date: f.get("birth_date"),
         sex: f.get("sex"),
@@ -341,8 +341,43 @@ apiKeyForm.onsubmit = async event => {
 
 // Les appels directs évitent la file et le cache hors ligne.
 let healthVersion = 0;
+let weightState = null;
+function displayProfileWeight() {
+  const input = $("#profileform").elements.body_weight_kg,
+    source = $("#profile-weight-source");
+  const w = weightState?.owner === user?.id ? weightState : null;
+  input.readOnly = !!(w?.kg || w?.loading);
+  input.value = w?.kg ?? user?.body_weight_kg ?? "";
+  source.textContent = w?.kg
+    ? "Google Health · " +
+      new Date(w.measured).toLocaleDateString("fr-FR", {timeZone: "Europe/Paris"}) +
+      (w.stale ? " · dernière pesée connue" : "")
+    : w?.loading
+      ? "Lecture du poids…"
+      : w?.unavailable
+        ? "Google Health indisponible · saisie manuelle"
+        : w
+          ? "Aucune pesée récente · saisie manuelle"
+          : "";
+  source.hidden = !source.textContent;
+}
+function resetProfileWeight() {
+  if (!weightState) return;
+  weightState = null;
+  displayProfileWeight();
+}
+async function loadProfileWeight(owner, active) {
+  const pending = {owner, loading: true};
+  weightState = pending;
+  displayProfileWeight();
+  const {weight} = await sendApi("/health?weight=1", "GET", null, 30000).catch(() => ({weight: {unavailable: true}}));
+  if (!active() || weightState !== pending) return;
+  weightState = {owner, ...weight};
+  displayProfileWeight();
+}
 function clearGoogleHealth() {
   healthVersion++;
+  resetProfileWeight();
   $("#health-panel").hidden = true;
   $("#health-results").replaceChildren();
   $("#health-settings").replaceChildren();
@@ -393,6 +428,8 @@ async function loadGoogleHealth() {
   if (!active()) return;
   const update = connected => {
     state.connected = connected;
+    if (connected) loadProfileWeight(owner, active);
+    else resetProfileWeight();
     loadHealthSettings(active, connected);
     remove.hidden = !connected;
     action.textContent = connected ? "Vérifier les données" : "Connecter Google Health";
@@ -588,6 +625,7 @@ async function loadHealthSettings(active, connected, notice = "") {
       buttons.forEach(b => (b.disabled = true));
       try {
         await sendApi("/health", "POST", body);
+        if (active() && body.action === "erase") resetProfileWeight();
         if (active()) await loadHealthSettings(active, connected, message);
       } catch (err) {
         if (!active()) return;

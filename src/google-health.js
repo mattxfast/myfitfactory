@@ -362,7 +362,7 @@ export async function sleepPoints(access, start, end) {
   return rows;
 }
 export async function points(access, type, startTime, endTime, raw = false, reconcile = false) {
-  const field = fields[type],
+  const field = type === "weight" ? "weight.sample_time.physical_time" : fields[type],
     roll = !raw && (type === "heart-rate" || type === "steps");
   const url = new URL(
     "https://health.googleapis.com/v4/users/me/dataTypes/" +
@@ -373,10 +373,13 @@ export async function points(access, type, startTime, endTime, raw = false, reco
   const out = [];
   let pageToken;
   for (let page = 0; page < (raw ? 3 : 8); page++) {
-    const params = {pageSize: raw ? 8000 : roll ? 1000 : 25, ...(pageToken ? {pageToken} : {})};
+    const params = {pageSize: raw ? 8000 : roll || type === "weight" ? 1000 : 25, ...(pageToken ? {pageToken} : {})};
     if (!roll)
       url.search = new URLSearchParams({
         ...params,
+        ...(type === "weight"
+          ? {fields: "dataPoints(weight(sampleTime(physicalTime),weightGrams)),nextPageToken"}
+          : {}),
         ...(raw ? {fields: "dataPoints(heartRate(sampleTime(physicalTime),beatsPerMinute)),nextPageToken"} : {}),
         filter: field + ' >= "' + startTime + '" AND ' + field + ' < "' + endTime + '"',
       });
@@ -391,17 +394,74 @@ export async function points(access, type, startTime, endTime, raw = false, reco
     if (!res.ok) throw new Error(type + " " + res.status);
     const data = await res.json();
     if (
-      type === "sleep" &&
+      (type === "sleep" || type === "weight") &&
       (!data ||
         typeof data !== "object" ||
         Array.isArray(data) ||
         data.error ||
         (data.dataPoints !== undefined && !Array.isArray(data.dataPoints)))
     )
-      throw new Error("sleep format");
+      throw new Error(type + " format");
     out.push(...(data[roll ? "rollupDataPoints" : "dataPoints"] || []));
     pageToken = data.nextPageToken;
     if (!pageToken) return out;
   }
   throw new Error(type + " pagination");
+}
+
+// La dernière pesée reste dans la base privée. Le profil sportif conserve la saisie manuelle.
+export async function ensureWeight(db) {
+  await db
+    .prepare(
+      "CREATE TABLE IF NOT EXISTS health_weight(user_id TEXT PRIMARY KEY REFERENCES google_health(user_id) ON DELETE CASCADE, connected_at INTEGER NOT NULL, measured INTEGER, kg REAL, checked INTEGER NOT NULL)"
+    )
+    .bind()
+    .run();
+}
+export async function latestWeight(access, now = Date.now()) {
+  const rows = await points(
+    access,
+    "weight",
+    new Date(now - 365 * 86400000).toISOString(),
+    new Date(now + 1).toISOString()
+  );
+  let latest = null;
+  for (const {weight} of rows) {
+    const measured = Date.parse(weight?.sampleTime?.physicalTime);
+    const kg = Number(weight?.weightGrams) / 1000;
+    if (measured > 0 && measured <= now && kg >= 25 && kg <= 300 && (!latest || measured > latest.measured))
+      latest = {kg: Math.round(kg * 10) / 10, measured};
+  }
+  return latest;
+}
+export async function googleWeight(e, id, auth = null) {
+  const db = e.HEALTH_DB;
+  if (!personalEnergy(e, id) || !db || db === e.DB) return null;
+  let cached = null;
+  try {
+    const row = await db
+      .prepare("SELECT connected_at FROM google_health WHERE user_id=? AND secret IS NOT NULL")
+      .bind(id)
+      .first();
+    if (!row?.connected_at || (auth && auth.connected !== row.connected_at)) return null;
+    await ensureWeight(db);
+    cached = await db
+      .prepare("SELECT kg,measured,checked FROM health_weight WHERE user_id=? AND connected_at=?")
+      .bind(id, row.connected_at)
+      .first();
+    const now = Date.now();
+    if (!auth && cached && now - cached.checked < 3600000) return cached.kg ? cached : null;
+    const session = auth || (await healthAccess(e, id));
+    if (!session || session.connected !== row.connected_at) throw new Error();
+    const weight = await latestWeight(session.access, now);
+    const saved = await db
+      .prepare(
+        "INSERT INTO health_weight(user_id,connected_at,kg,measured,checked) SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM google_health WHERE user_id=? AND connected_at=?) ON CONFLICT(user_id) DO UPDATE SET connected_at=excluded.connected_at,kg=excluded.kg,measured=excluded.measured,checked=excluded.checked WHERE excluded.checked>=health_weight.checked"
+      )
+      .bind(id, row.connected_at, weight?.kg ?? null, weight?.measured ?? null, now, id, row.connected_at)
+      .run();
+    return saved.meta.changes ? weight : null;
+  } catch {
+    return cached?.kg ? {...cached, stale: true} : {unavailable: true};
+  }
 }

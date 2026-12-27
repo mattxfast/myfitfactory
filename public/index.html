@@ -552,11 +552,12 @@
                   <label
                     >Poids de corps (kg)<input
                       name="body_weight_kg"
+                      aria-describedby="profile-weight-source"
                       type="number"
                       min="25"
                       max="300"
                       step="0.1"
-                      inputmode="decimal" /></label
+                      inputmode="decimal" /><small class="muted" id="profile-weight-source" hidden></small></label
                   ><label
                     >Sexe<select name="sex">
                       <option value="">Non précisé</option>
